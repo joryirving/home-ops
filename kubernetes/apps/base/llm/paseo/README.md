@@ -30,7 +30,9 @@ A disabled endpoint answers before authentication. While `daemon.mcp.enabled` is
 }
 ```
 
-`daemon.mcp.enabled` turns the endpoint on. `daemon.mcp.injectIntoAgents` controls whether agents that the daemon runs also receive the Paseo tool catalog. Keep it `false`. When it is `false`, enabling the endpoint does not let a worker spawn more workers. Set it to `true` only for a provider profile that needs delegation. Restrict such a profile with `agents.providers.<id>.paseoTools.disabledTools`, for example `["create_agent", "send_agent_prompt", "kill_agent"]`. The upstream project states that this provider setting is not a security boundary for an agent that can reach a shell.
+`daemon.mcp.enabled` turns the endpoint on. `daemon.mcp.injectIntoAgents` controls whether agents that the daemon runs also receive the Paseo tool catalog. Keep it `false`. When it is `false`, enabling the endpoint does not let a worker spawn more workers.
+
+Disabling injection is a convenience switch, not an access control. It only stops the daemon from handing the catalog to its own agents. It authenticates nothing and authorizes nothing. A caller that holds the daemon password can still call every tool over HTTPS, whether injection is on or off. An agent with a shell can reach the endpoint by itself. The upstream project states that the per-provider `paseoTools` filter is not a security boundary for an agent that can reach a shell. Treat the daemon password as the only real boundary, and see the risks below.
 
 Reloader watches the ConfigMap. The pod template holds the annotation `reloader.stakater.com/auto: "true"` and Reloader already injects the checksum env `STAKATER_PASEO_CONFIG_CONFIGMAP`, so a content change rolls the Deployment.
 
@@ -56,9 +58,13 @@ If no daemon password is configured, the endpoint is open. `PASEO_PASSWORD` is p
 
 Use an environment variable for the credential. Do not commit the password and do not paste it into a client file.
 
+### Name the credential for the daemon it unlocks
+
+The daemon reads its own password from `PASEO_PASSWORD`. A remote client must not reuse that name. A client host can also run its own local Paseo daemon, and that daemon holds a different password. OpenClaw therefore stores the value as `REMOTE_PASEO_PASSWORD`, filled from the same 1Password field through its own `ExternalSecret`. Use `REMOTE_PASEO_PASSWORD` in every remote client, and reserve `PASEO_PASSWORD` for the daemon process itself.
+
 ### OpenClaw
 
-OpenClaw reads MCP servers from `mcp.servers` in `kubernetes/apps/base/llm/openclaw/configmap.yaml`. Add an entry beside the existing ones, then add `PASEO_PASSWORD` to the `externalsecret.yaml` of that app:
+OpenClaw reads MCP servers from `mcp.servers` in `kubernetes/apps/base/llm/openclaw/configmap.yaml`. The registered entry is:
 
 ```javascript
 paseo: {
@@ -66,16 +72,20 @@ paseo: {
   transport: "streamable-http",
   headers: {
     Accept: "application/json, text/event-stream",
-    Authorization: "$${PASEO_PASSWORD}",
+    Authorization: "Bearer $${REMOTE_PASEO_PASSWORD}",
   },
 },
 ```
 
-`$${PASEO_PASSWORD}` is the escaped form of `${PASEO_PASSWORD}`. Helm consumes one `$`, and OpenClaw expands the value at runtime.
+Write the `Bearer ` prefix in the config. The prefix is not added for you, and a bare token fails with `401`.
+
+The `$$` is a Flux escape, not an OpenClaw one. The `openclaw` Flux `Kustomization` sets `postBuild.substitute`. It rewrites `$${VAR}` to a literal `${VAR}` in the stored ConfigMap. OpenClaw then expands `${VAR}` from its own process environment at run time. The live ConfigMap shows this for the sibling entry: `Authorization: "Bearer ${WAYPOINT_API_KEY}"`.
+
+When the variable is missing, `openclaw config validate` reports `Missing env var "REMOTE_PASEO_PASSWORD"` with the config path that references it, and marks the feature unavailable. The failure is loud rather than silent.
 
 ### OpenCode and a local Paseo session
 
-OpenCode reads `mcp` in `opencode.json`. Paseo mounts its own copy from the `opencode-config` ConfigMap at `/etc/paseo/opencode.json`:
+OpenCode reads `mcp` in `opencode.json`:
 
 ```json
 "mcp": {
@@ -84,23 +94,67 @@ OpenCode reads `mcp` in `opencode.json`. Paseo mounts its own copy from the `ope
     "url": "https://paseo.jory.dev/mcp/agents",
     "enabled": true,
     "headers": {
-      "Authorization": "{env:PASEO_PASSWORD}"
+      "Authorization": "Bearer {env:REMOTE_PASEO_PASSWORD}"
     }
   }
 }
 ```
 
-`{env:PASEO_PASSWORD}` is the OpenCode expansion syntax. Export the variable in the environment that runs the client before you start it.
+`{env:REMOTE_PASEO_PASSWORD}` is the OpenCode expansion syntax, and it also needs the literal `Bearer ` prefix. Export the variable in the environment that runs the client before you start it. Do not point a local session at the in-cluster daemon without the `https://` route, because the daemon rejects any other `Host` value.
 
-A generic MCP client needs the same three pieces: the URL, the two headers, and `POST`. Prefer a real MCP client over hand-written HTTP, because the handshake and the streaming response carry protocol detail.
+A generic MCP client needs the same three pieces: the URL, the two headers with the `Bearer ` prefix, and `POST`. Prefer a real MCP client over hand-written HTTP, because the handshake and the streaming response carry protocol detail.
 
 ### Relationship to ToolHive
 
 The daemon is not registered with the ToolHive MCP gateway, and no `MCPServer` object points at it. Clients connect to the daemon directly. In-cluster consumers that point at `http://vmcp-mcp-gateway-internal.llm:4483/mcp` reach other servers, not Paseo. The direct path keeps the credential boundary in one place: one daemon password and one internal route.
 
+## OpenClaw integration
+
+OpenClaw 2026.11.10 is the first client of this endpoint. It registers the daemon under `mcp.servers` with the name `paseo`, so each Paseo tool reaches a model as `paseo__<tool>`. The prefix comes from the shipped naming module, which joins the sanitized server name and the tool name with `__`. A server key that is already lowercase alphanumeric stays as it is, so the prefix here is `paseo`. Sibling servers keep their own prefix, and `toolhive__find_tool` in the existing configuration shows the same shape.
+
+### Which agents can delegate
+
+`mcp.servers` is global, so tool policy decides who can call these tools:
+
+- Miso (`agents.entries.main`) receives `"paseo__*"` in `tools.alsoAllow`. That policy holds no `allow` list, so Miso is unfiltered today, and the entry records the delegation grant in the open instead of leaving it implicit.
+- Saffron (`agents.entries.saffron`) receives `"paseo__*"` appended to its existing `tools.allow` list. This entry is the one that actually opens the tools.
+- Matcha and Sage keep their existing lists untouched. A non-empty `allow` treats every name outside it as blocked, so both stay without Paseo tools, and neither list gains a wildcard.
+
+The two restricted lists are therefore the enforcement point, and the change adds nothing to them. `openclaw config validate` accepts both glob entries, and the policy engine treats a `paseo__` prefix as a declared MCP server rather than an unknown name.
+
+The glob is not an assumption. The pinned policy engine compiles allow entries as globs, and `paseo__*` matches `paseo__create_agent` and `paseo__unsubscribe_change_request` while leaving `toolhive__find_tool` and `exec` alone.
+
+Delegation guidance for both agents ships in `kubernetes/apps/base/llm/openclaw/skills/paseo-delegation/SKILL.md`. A ConfigMap projects it read-only at `/opt/openclaw-skills/paseo-delegation`, and `skills.load.extraDirs` points at `/opt/openclaw-skills`. That path is a shared skill root at the lowest precedence, so the guidance survives an OpenClaw upgrade and stays in Git.
+
+A skill root is shared, so Matcha and Sage also list this skill. That is harmless, because the tools behind those names are not there for them. It is also cheaper than the alternative. `agents.entries.*.skills` is a full allowlist, so setting it on those two agents restricts every other skill they reach today.
+
+### Who can reach an agent
+
+Discord routing already limits the two delegated agents, and the two restricted agents cannot hand work to them:
+
+- The `default` and `saffron` accounts list only `${DISCORD_ADMIN_USER_ID}` under `guilds."*".users`, and channel-level `dmPolicy: "pairing"` gates direct messages. Only you drive Miso and Saffron.
+- Sage answers in public guilds with `requireMention: true`, but its `allow` list holds no session tool, so it cannot message another agent.
+- Matcha answers in the `matcha` channel without a mention, from any member. It holds `sessions_spawn`, yet `subagents.allowAgents` defaults to the requesting agent alone and the repository sets it nowhere, so Matcha cannot start a child as `main`. A spawn also runs under the parent tool policy.
+
+The credential does not stay inside the tool list, and that is the limitation to understand. A tool allow list filters tool names. It does not confine a process.
+
+Exec runs unsandboxed for these agents. `openclaw sandbox explain` reports `mode: off` and `runtime: direct` for `main` and `matcha`. Every OpenClaw secret also sits in the container environment, because `envFrom` puts it there. The pinned documentation states that exec environment overrides merge "on top of the inherited environment", so a spawned shell carries those values.
+
+Two protections do not cover this case. The shell snapshot that drops secret-looking variables only covers variables read from shell startup files, not that inherited set. The secret egress proxy is off by default, and it only covers OpenClaw shared-store entries.
+
+I confirmed that `WAYPOINT_API_KEY`, `GITHUB_TOKEN`, and `DISCORD_BOT_TOKEN` are present in that environment. I did not drive an exec through Matcha to read the Paseo value, because it is not deployed yet.
+
+Treat anyone who can post in the `matcha` channel as someone who can reach Paseo through `exec`. If that is wider than you want, move Matcha to its own Gateway or its own Secret, or sandbox it, or drop `exec` from its list.
+
+### Restart gating on this side too
+
+OpenClaw carries `reloader.stakater.com/auto: "true"`, and an init container copies the projected ConfigMap over `~/.openclaw/openclaw.json` at every start. A config change therefore restarts OpenClaw and drops its in-flight conversations. Restart Paseo first, so the endpoint answers when OpenClaw first connects it. After a later change to the server definition, `openclaw mcp reload` clears cached runtimes without a restart. `openclaw mcp doctor paseo` checks the static shape, and `openclaw mcp probe paseo` connects. Both need the Gateway stopped, because they take exclusive ownership of local state.
+
 ## Tool catalog
 
-Paseo 0.18.0 registers 43 tools. The list below comes from the tool registration sites in that release, so run `tools/list` after a restart to confirm the live set. Browser tools are opt-in and `speak` needs a voice session.
+Paseo 0.18.1 registers 43 tools. The list below comes from the tool registration sites in that release, so run `tools/list` after a restart to confirm the live set. Browser tools are opt-in and `speak` needs a voice session.
+
+An external MCP caller receives the whole catalog. The server applies the per-provider `paseoTools` policy only when the request carries a caller agent id. That filter narrows what an injected in-cluster agent sees. It never narrows what you see over HTTPS.
 
 Create work:
 
@@ -120,7 +174,7 @@ Watch progress:
 - `get_agent_status` reports state, and `get_agent_activity` reports what the agent did.
 - `list_agents` covers current agents, and `includeBackground` adds hidden ones.
 - `list_workspaces`, `list_terminals`, `list_schedules`, `inspect_schedule`, and `schedule_logs` cover the surrounding machinery.
-- `list_pending_permissions` shows permission requests waiting on a human answer.
+- `list_pending_permissions` shows permission requests waiting on a human answer, and `respond_to_permission` answers one. See the risks below before you call the second.
 
 Read results:
 
@@ -195,6 +249,54 @@ Run these in order. Each one prints a status, and no command prints the password
    kubectl -n llm logs deploy/paseo -c app --tail 400 | grep -v ws_runtime_metrics | grep -iE 'mcp|invalid daemon password'
    ```
 
+## Checks after the OpenClaw restart
+
+Run these once the endpoint answers and OpenClaw has restarted with the new Secret. Each command prints a status or a count, so no credential reaches your terminal.
+
+1. Make sure that the OpenClaw Secret carries the key. Expect `1`:
+
+   ```bash
+   kubectl -n llm get secret openclaw -o json \
+     | jq -r '[.data | keys[] | select(. == "REMOTE_PASEO_PASSWORD")] | length'
+   ```
+
+2. Make sure that external-secrets reports the source item healthy:
+
+   ```bash
+   kubectl -n llm get externalsecret openclaw
+   ```
+
+3. Complete MCP discovery through the route from inside the OpenClaw container, which reads the credential from its own environment. Expect `200` for both calls, and expect bare Paseo names such as `create_agent`, because OpenClaw adds the `paseo__` prefix itself:
+
+   ```bash
+   kubectl -n llm exec -i deploy/openclaw -c app -- sh -lc 'cat > /tmp/discover.mjs && node /tmp/discover.mjs' <<'EOF'
+   const headers = {
+     Accept: "application/json, text/event-stream",
+     "Content-Type": "application/json",
+     Authorization: `Bearer ${process.env.REMOTE_PASEO_PASSWORD}`,
+   };
+   const url = "https://paseo.jory.dev/mcp/agents";
+   const call = (method, params) => fetch(url, { method: "POST", headers,
+     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+   const init = await call("initialize", { protocolVersion: "2025-03-26", capabilities: {},
+     clientInfo: { name: "openclaw-check", version: "0" } });
+   console.log("initialize:", init.status);
+   const tools = await call("tools/list", {});
+   const body = await tools.text();
+   const names = (body.match(/"name":"(\w+)"/g) ?? []).map((s) => s.slice(8, -1));
+   console.log("tools/list:", tools.status, "count:", new Set(names).size);
+   console.log("has create_agent:", names.includes("create_agent"), "| has respond_to_permission:", names.includes("respond_to_permission"));
+   EOF
+   ```
+
+   A `401` here means the credential OpenClaw holds does not match the daemon. The daemon is the source of truth, so check the 1Password `paseo` item before you change anything else.
+
+4. Make sure that only the two intended agents can call these tools. In the Control UI, open the composer menu, then Plugins, then Tool access, for each agent. Expect the Paseo tools under Miso and Saffron, and absent under Matcha and Sage.
+
+5. Run one harmless delegation. Ask Miso on Discord to create a Paseo workspace, read one file in it, report the result, and archive the workspace. Make sure that `list_agents` shows no leftover agent when it finishes.
+
+6. Confirm the boundary from the unprivileged side. Ask Sage to delegate work to Paseo. Sage must report that it has no such tool, because its `allow` list does not name any.
+
 ## Risks
 
 One credential, one identity:
@@ -227,8 +329,10 @@ Rate and behavior details:
 
 Separate, pre-existing disagreement:
 
-- `helmrelease.yaml` sets `PASEO_RELAY_ENABLED: "true"`, while `config/paseo.json` sets `daemon.relay.enabled` to `false`. At 0.18.0 the env var wins, and the default relay endpoint is `relay.paseo.sh:443`. I saw no established `:443` peer and the `relayExternalSocketAttached` counters stayed at `0`, so an active relay path is unconfirmed. Reconcile the two values in a separate change.
+- `helmrelease.yaml` sets `PASEO_RELAY_ENABLED: "true"`, while `config/paseo.json` sets `daemon.relay.enabled` to `false`. At 0.18.1 the env var wins, and the default relay endpoint is `relay.paseo.sh:443`. I saw no established `:443` peer and the `relayExternalSocketAttached` counters stayed at `0`, so an active relay path is unconfirmed. Reconcile the two values in a separate change.
 
 ## Version note
 
-These statements describe Paseo 0.18.0, the pinned image `ghcr.io/joryirving/paseo:0.18.0@sha256:5d0a5b3a...`, built from `getpaseo/paseo` at `v0.18.0`. The endpoint path, the disabled-before-auth order, the `Bearer` casing rule, and the tool count all come from that revision. Re-run the checks above after any Paseo version bump.
+These statements describe Paseo 0.18.1, the pinned image `ghcr.io/joryirving/paseo:0.18.1@sha256:2e8a6ca7...`, built from `getpaseo/paseo` at `v0.18.1`. The endpoint path, the disabled-before-auth order, the `Bearer` casing rule, and the tool count all come from that revision.
+
+The `v0.18.0` to `v0.18.1` delta touches none of the files behind these claims. `bootstrap.ts` keeps `/mcp/agents`, the stateless handler, and the gate-before-auth order. `auth.ts`, `config.ts`, and `agent/tools/paseo-tools.ts` are unchanged. Re-run the checks above after any Paseo version bump.

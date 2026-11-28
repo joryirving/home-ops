@@ -95,7 +95,7 @@ data:
             workspace: "/home/node/.openclaw/workspace",
             agentDir: "/home/node/.openclaw/agents/main/agent",
             thinkingDefault: "adaptive",
-            tools: { alsoAllow: ["memory_recall", "memory_list", "memory_remember", "memory_forget", "memory_briefing"] },
+            tools: { alsoAllow: ["memory_recall", "memory_list", "memory_remember", "memory_forget", "memory_briefing", "paseo__*"] },
             identity: {
               name: "Miso",
               avatar: "avatars/miso_avatar.png",
@@ -131,7 +131,7 @@ data:
             name: "Saffron",
             workspace: "/home/node/.openclaw/workspace-saffron",
             agentDir: "/home/node/.openclaw/agents/saffron/agent",
-            tools: { allow: ["decision_evaluate", "exec", "read", "write", "message", "web_fetch", "web_search", "browser", "sessions_spawn", "skill_workshop", "memory_recall", "memory_list", "memory_remember", "toolhive__find_tool","toolhive__call_tool"] },
+            tools: { allow: ["decision_evaluate", "exec", "read", "write", "message", "web_fetch", "web_search", "browser", "sessions_spawn", "skill_workshop", "memory_recall", "memory_list", "memory_remember", "toolhive__find_tool","toolhive__call_tool", "paseo__*"] },
             thinkingDefault: "high",
             model: {
               primary: "litellm/reasoning-pool",
@@ -567,6 +567,14 @@ data:
               Authorization: "Bearer $${WAYPOINT_API_KEY}",
             },
           },
+          paseo: {
+            url: "https://paseo.jory.dev/mcp/agents",
+            transport: "streamable-http",
+            headers: {
+              Accept: "application/json, text/event-stream",
+              Authorization: "Bearer $${REMOTE_PASEO_PASSWORD}",
+            },
+          },
         },
       },
       meta: {
@@ -700,6 +708,9 @@ data:
           xurl: {
             enabled: false
           },
+        },
+        load: {
+          extraDirs: ["/opt/openclaw-skills"],
         },
       },
     }
