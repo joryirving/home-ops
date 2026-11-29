@@ -11,7 +11,7 @@ The daemon speaks MCP (Model Context Protocol, a JSON-RPC protocol for tool call
 - Method: `POST` only.
 - Required request header: `Accept: application/json, text/event-stream`
 
-Use the path `/mcp/agents`. The path `/mcp` is not an endpoint, and nothing handles it. A request without a credential gets `401` from the daemon password middleware. A request with a valid credential gets an Express `404`.
+Use the path `/mcp/agents`. The separate path `/mcp` is not an endpoint: a request to `/mcp` without a credential gets `401` from the daemon password middleware, and a request to `/mcp` with a valid credential passes that middleware and then gets an Express `404`, because no route is registered there. That `404` describes `/mcp` only, never `/mcp/agents`.
 
 The daemon checks the `Host` header against `PASEO_HOSTNAMES`, which holds only `paseo.jory.dev`. A client that calls the Service DNS name `paseo.llm.svc.cluster.local:6767` gets `403 {"error":"Invalid Host header"}`. Every client must therefore use the route hostname, and must resolve it to the internal gateway.
 
@@ -53,6 +53,17 @@ The scheme is case-sensitive and must read exactly `Bearer`. A lowercase `bearer
 `/mcp/agents` is exempt from the global password middleware and authenticates inside the route. It accepts a per-run capability token or a valid daemon password bearer. The password path is the one a long-lived client uses.
 
 If no daemon password is configured, the endpoint is open. `PASEO_PASSWORD` is present in the pod, so the endpoint is protected today. The `ExternalSecret` declares no `refreshInterval`, and the hash happens at process start, so a rotated password needs a pod restart to take effect.
+
+### Rotating the password
+
+One 1Password field — `password` in the item `paseo` — feeds both consumers, and nothing updates them atomically. The daemon re-hashes only at process start, and a container reads its environment only at start. Rotate in this order:
+
+1. Rotate the `password` field of the 1Password item `paseo`.
+2. Wait for both `ExternalSecret`s to sync, then prove both Secrets carry the new value without printing it. Both values derive from the same field, so one digest ties them together: run `kubectl -n llm get secret paseo openclaw -o jsonpath='{.data.PASEO_PASSWORD}{.data.REMOTE_PASEO_PASSWORD}' | sha256sum` before rotating, and re-run it until the digest changes.
+3. Restart Paseo first, so the daemon re-hashes the new value: `kubectl -n llm rollout restart deploy/paseo && kubectl -n llm rollout status deploy/paseo`.
+4. Then restart OpenClaw, so its environment carries the new value: `kubectl -n llm rollout restart deploy/openclaw && kubectl -n llm rollout status deploy/openclaw`.
+
+Between step 2 and the restarts, old and new values coexist, and OpenClaw's calls can `401` against the daemon until both pods run on the new value. Both deployments carry `reloader.stakater.com/auto: "true"`, so Reloader also rolls a pod when a Secret it consumes changes — but it does not order the two restarts, so expect the same transient `401` window either way.
 
 ## Client setup
 
@@ -118,7 +129,7 @@ OpenClaw 2026.11.10 is the first client of this endpoint. It registers the daemo
 
 - Miso (`agents.entries.main`) receives `"paseo__*"` in `tools.alsoAllow`. That policy holds no `allow` list, so Miso is unfiltered today, and the entry records the delegation grant in the open instead of leaving it implicit.
 - Saffron (`agents.entries.saffron`) receives `"paseo__*"` appended to its existing `tools.allow` list. This entry is the one that actually opens the tools.
-- Matcha and Sage keep their existing lists untouched. A non-empty `allow` treats every name outside it as blocked, so both stay without Paseo tools, and neither list gains a wildcard.
+- Matcha's and Sage's `allow` lists gain nothing — no Paseo tool and no wildcard — and a non-empty `allow` treats every name outside it as blocked, so both stay without Paseo tools. This change additionally removes `exec` from Matcha's list (see "Who can reach an agent" below); Sage's list is untouched.
 
 The two restricted lists are therefore the enforcement point, and the change adds nothing to them. `openclaw config validate` accepts both glob entries, and the policy engine treats a `paseo__` prefix as a declared MCP server rather than an unknown name.
 
@@ -132,17 +143,17 @@ Discord routing already limits the two delegated agents, and the two restricted 
 
 - The `default` and `saffron` accounts list only `${DISCORD_ADMIN_USER_ID}` under `guilds."*".users`, and channel-level `dmPolicy: "pairing"` gates direct messages. Only you drive Miso and Saffron.
 - Sage answers in public guilds with `requireMention: true`, but its `allow` list holds no session tool, so it cannot message another agent.
-- Matcha answers in the `matcha` channel without a mention, from any member. It holds `sessions_spawn`, yet `subagents.allowAgents` defaults to the requesting agent alone and the repository sets it nowhere, so Matcha cannot start a child as `main`. A spawn also runs under the parent tool policy.
+- Matcha answers in the `matcha` channel without a mention, from any member. Its `allow` list holds no session tool — `sessions_spawn` is granted only to Saffron — so Matcha cannot message or spawn another agent.
 
 The credential does not stay inside the tool list, and that is the limitation to understand. A tool allow list filters tool names. It does not confine a process.
 
-Exec runs unsandboxed for these agents. `openclaw sandbox explain` reports `mode: off` and `runtime: direct` for `main` and `matcha`. Every OpenClaw secret also sits in the container environment, because `envFrom` puts it there. The pinned documentation states that exec environment overrides merge "on top of the inherited environment", so a spawned shell carries those values.
+Exec runs unsandboxed for the agents that hold it — Miso (unfiltered policy) and Saffron (`exec` in its `allow` list). `openclaw sandbox explain` reports `mode: off` and `runtime: direct` for `main`. Every OpenClaw secret also sits in the container environment, because `envFrom` puts it there. The pinned documentation states that exec environment overrides merge "on top of the inherited environment", so a spawned shell carries those values.
 
 Two protections do not cover this case. The shell snapshot that drops secret-looking variables only covers variables read from shell startup files, not that inherited set. The secret egress proxy is off by default, and it only covers OpenClaw shared-store entries.
 
-I confirmed that `WAYPOINT_API_KEY`, `GITHUB_TOKEN`, and `DISCORD_BOT_TOKEN` are present in that environment. I did not drive an exec through Matcha to read the Paseo value, because it is not deployed yet.
+I confirmed that `WAYPOINT_API_KEY`, `GITHUB_TOKEN`, and `DISCORD_BOT_TOKEN` are present in that environment.
 
-Treat anyone who can post in the `matcha` channel as someone who can reach Paseo through `exec`. If that is wider than you want, move Matcha to its own Gateway or its own Secret, or sandbox it, or drop `exec` from its list.
+This change removes `exec` from Matcha's `allow` list, so a member of the `matcha` channel no longer has a shell path from Matcha to the Paseo credential or any other OpenClaw secret; Matcha can only use the tools its list names. The exposure returns if `exec` is ever granted back to a publicly reachable agent: before that, move the agent to its own Gateway or its own Secret, or sandbox it.
 
 ### Restart gating on this side too
 
