@@ -26,6 +26,22 @@ jobs:
         with:
           patterns: kubernetes/**/*
 
+  validate:
+    if: ${{ needs.filter.outputs.changed-files != '[]' }}
+    needs: filter
+    name: Image Pull - Validate Artifact Sources
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate ArtifactGenerator source mappings
+        run: |
+          python3 -m pip install --quiet --user pyyaml
+          python3 scripts/artifact-generators.py
+
   pull:
     if: ${{ needs.filter.outputs.changed-files != '[]' }}
     needs: filter
@@ -47,23 +63,27 @@ jobs:
         with:
           cache: false
           tool_versions: |
-            github:home-operations/flate 0.4.12
+            github:home-operations/flate 0.8.0
             aqua:siderolabs/talos 1.13.7
 
       - name: Extract Images
-        run: flate diff images -p ./kubernetes/clusters/${{ matrix.cluster }} -o json > images.json
+        run: flate diff images -p ./kubernetes/clusters/${{ matrix.cluster }} --supply .github/flate/supply.yaml -o json > images.json
 
       - name: Pull Images
         run: jq -r '.[]' images.json | xargs -r -n1 talosctl --nodes "$NODE" image pull
 
   success:
     if: ${{ always() }}
-    needs: [filter, pull]
+    needs: [filter, validate, pull]
     name: Image Pull - Success
     runs-on: ubuntu-latest
     steps:
       - name: Fail on filter not success or skipped
         if: ${{ !(needs.filter.result == 'success' || needs.filter.result == 'skipped') }}
+        run: exit 1
+
+      - name: Fail on validate not success or skipped
+        if: ${{ !(needs.validate.result == 'success' || needs.validate.result == 'skipped') }}
         run: exit 1
 
       - name: Fail on pull not success or skipped
