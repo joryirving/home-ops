@@ -124,9 +124,7 @@ The two restricted lists are therefore the enforcement point, and the change add
 
 The glob is not an assumption. The pinned policy engine compiles allow entries as globs, and `paseo__*` matches `paseo__create_agent` and `paseo__unsubscribe_change_request` while leaving `toolhive__find_tool` and `exec` alone.
 
-Delegation guidance for both agents ships in `kubernetes/apps/base/llm/openclaw/skills/paseo-delegation/SKILL.md`. A ConfigMap projects it read-only at `/opt/openclaw-skills/paseo-delegation`, and `skills.load.extraDirs` points at `/opt/openclaw-skills`. That path is a shared skill root at the lowest precedence, so the guidance survives an OpenClaw upgrade and stays in Git.
-
-A skill root is shared, so Matcha and Sage also list this skill. That is harmless, because the tools behind those names are not there for them. It is also cheaper than the alternative. `agents.entries.*.skills` is a full allowlist, so setting it on those two agents restricts every other skill they reach today.
+Delegation guidance for both agents is the `paseo-delegation` skill, installed locally in each delegated agent's workspace skill directory (`workspace/skills/paseo-delegation` for Miso, `workspace-saffron/skills/paseo-delegation` for Saffron). It is intentionally not projected through GitOps: no ConfigMap, volume mount, or `skills.load.extraDirs` entry ships in this repository, so the skill stays out of the shared skill root and Matcha and Sage never list it.
 
 ### Who can reach an agent
 
