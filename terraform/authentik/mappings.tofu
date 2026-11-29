@@ -10,8 +10,14 @@ data "authentik_property_mapping_provider_scope" "openid" {
   managed = "goauthentik.io/providers/oauth2/scope-openid"
 }
 
-data "authentik_property_mapping_provider_scope" "groups" {
-  managed = "goauthentik.io/providers/oauth2/scope-groups"
+# Current authentik removed the groups scope (entitlements emits app
+# entitlements, not group names); miru gates both roles on a groups claim
+resource "authentik_property_mapping_provider_scope" "miru_groups" {
+  name       = "Miru Groups"
+  scope_name = "groups"
+  expression = <<-EOT
+    return {"groups": [g.name for g in user.ak_groups.all()]}
+  EOT
 }
 
 data "authentik_property_mapping_provider_saml" "upn" {
