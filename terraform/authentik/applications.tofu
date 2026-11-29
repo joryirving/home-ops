@@ -10,7 +10,6 @@ locals {
     "Kyoo",
     "LiteLLM",
     "Matrix",
-    "Miso-Chat",
     "Miso-Gallery",
     "Miru",
     "Open-WebUI",
@@ -134,15 +133,6 @@ locals {
       redirect_uri      = "https://litellm.${var.CLUSTER_DOMAIN}/sso/callback"
       launch_url        = "https://litellm.${var.CLUSTER_DOMAIN}/ui"
       property_mappings = concat(local.default_property_mappings, [authentik_property_mapping_provider_scope.litellm_role.id])
-    },
-    Miso-Chat = {
-      client_id         = module.onepassword_application["Miso-Chat"].fields["MISO_CHAT_CLIENT_ID"]
-      client_secret     = module.onepassword_application["Miso-Chat"].fields["MISO_CHAT_CLIENT_SECRET"]
-      group             = "ai"
-      icon_url          = "https://avatars.githubusercontent.com/u/263493777?v=4"
-      redirect_uri      = "https://miso-chat.${var.CLUSTER_DOMAIN}/auth/oidc/callback"
-      launch_url        = "https://miso-chat.${var.CLUSTER_DOMAIN}/auth/oidc"
-      property_mappings = local.default_property_mappings
     },
     Miso-Gallery = {
       client_id         = module.onepassword_application["Miso-Gallery"].fields["MISO_GALLERY_CLIENT_ID"]
