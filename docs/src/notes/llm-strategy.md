@@ -25,11 +25,11 @@ Neuralwatt supplies a subscription plan as the sole `dsv4.1f` provider; the $1/d
 
 | Plan                | Price                                        | Cap                                                          | Reset                              | Models                                                | Primary use                                                                                               |
 | ------------------- | -------------------------------------------- | ------------------------------------------------------------ | ---------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| **ChatGPT Plus**    | ~$25 CAD/mo                                  | unpublished rolling + weekly quota, with tier-weighted usage | rolling (3h chat) + weekly (Codex) | GPT-6.2 Astra, 6.2 Sol, 6.1 Terra, 6 Luna           | Astra `frontier-pool` rung 2; Sol `reasoning-pool` rung 2; Luna `implementation-pool` lead                |
+| **ChatGPT Plus**    | ~$25 CAD/mo                                  | unpublished rolling + weekly quota, with tier-weighted usage | rolling (3h chat) + weekly (Codex) | GPT-6.2 Astra, 6.2 Sol, 6.1 Terra, 6 Luna           | Astra `frontier-pool` rung 2; Terra `reasoning-pool` rung 2; Luna `implementation-pool` lead                |
 | **MiniMax Plus**    | ~$200 USD/yr ($20/mo, annual = 2mo free)     | legacy Token Plan; observed quota rejections despite grandfathered benefit            | rolling 5h                         | M3.1 Flash (primary), M3, M2.7 (retires 2026-11-18) — Anthropic endpoint | Agentic reasoning workhorse (`MiniMax-M3.1-Flash`); M2.7 auto-reroutes to M3.1 from 2026-10-19     |
 | **GLM Coding Lite** | ~$151 USD/yr (promotional, region-dependent) | ~80 prompts / 5h                                             | rolling 5h                         | GLM-5.3 and GLM-5.3-Flash on the Z.AI coding endpoint | `frontier-pool` rung 3 (GLM-5.3); `glm-5.3-flash` on Z.AI (Flash)                             |
 | **Kimi Coding**     | ~$180 USD/yr ($15/mo; ~$261 CAD/12mo)        | plan allowance                                               | plan-defined                       | Kimi K2.8 Preview Code, Kimi K3                               | `frontier-pool` lead (K3); `reasoning-pool` lead (K2.7)                                                   |
-| **Neuralwatt**      | subscription (was pay-per-use, $5/kWh energy billing) | plan allowance; no LiteLLM budget cap | plan-defined | DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3-Flash | `dsv4.1f` sole provider; second rung behind Z.AI on `glm-5.3`, `glm-5.3-flash`, and two pools |
+| **Neuralwatt**      | subscription (was pay-per-use, $5/kWh energy billing) | plan allowance; no LiteLLM budget cap | plan-defined | DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3-Flash | `dsv4.1f` sole provider; fallback behind Z.AI on `glm-5.4`, `glm-5.3-flash`, and ordered pools |
 
 Retired 2026-08-25: **Opencode Go** ($10 USD/mo gateway; DeepSeek V4 Flash/Pro, MiMo v2.5/Pro,
 Qwen3.8-Max) and **Moonshot** (pay-per-use Kimi fallback behind Kimi Coding).
@@ -62,14 +62,9 @@ Caveats worth remembering:
 
 ## Model inventory
 
-Aliases are defined by `LiteLLMModel` CRs in `kubernetes/apps/base/llm/litellm/models/`, grouped here by
-where they run. The bare `qwen3.8-flash-next` alias has no CR; it is auto-projected from its
-InferenceService.
+Aliases are defined by `LiteLLMModel` resources in `kubernetes/apps/base/llm/litellm/models/`.
 
-Each local generative model exposes two aliases against **one** server: the bare name runs the
-vendor's thinking recipe, and the `-chat` suffix runs the non-thinking (instruct) one. They share
-weights, KV cache and slots, so the second door costs no memory. Flash-Next is now the only local
-model family: one alias group spreads across two machines (skirk and the 3090).
+Flash-Next has a thinking alias and a non-thinking `-chat` alias. Both use the same servers and share their slots and caches. The deployments run on skirk and the 3090. The separate `utility` model runs on an Intel GPU.
 
 ### Local (self-hosted)
 
@@ -79,18 +74,18 @@ MTP proposes several tokens before the main model verifies them.
 
 | Alias | Backend | Model | Context | Role |
 | --- | --- | --- | --- | --- |
-| `qwen3.8-flash-next` | Strix Halo (Gufo, two sessions) + 3090 (Strata, one slot) | Qwen3.8-Flash-Next UD-Q4_K_XL (Strix) and GSQ-RCO IQ3_S (3090), shared Q8_0 MTP head, BF16 vision projector | 307200 shared engine budget (both engines, YaRN past 262144); LiteLLM group input 271360, output 32768 | Local reasoning, coding, vision, tools, Courier coordinator |
-| `qwen3.8-flash-next-chat` | Same deployments | Same weights, thinking disabled | Same | Non-thinking vision, heartbeat requests, `auto` classifier |
-| `qwen3.8-flash-next-iq3_s` | 3090, Strata engine 0.1.62 | Same weights, GSQ-RCO IQ3_S, MTP | 271360 LiteLLM input, 32768 output; 307200 engine context | Internal rung inside the `qwen3.8-flash-next` group; one slot (/props total_slots: 1 on 0.1.62, verified 2026-11-19), capped `max_parallel_requests: 1` |
-| `embed` | CPU, three replicas | Qwen3-Embedding-0.6B Q8_0 | 32768 | 1024-dimension embeddings for memini and toolhive |
-| `rerank` | CPU, three replicas | bge-reranker-v2-m3 Q8_0 | Not declared | memini reranking |
+| `qwen3.8-flash-next` | Strix Halo (Gufo, two sessions) + 3090 (Strata, two slots) | Qwen3.8-Flash-Next UD-Q4_K_XL (Strix) and UD-IQ4_XS (3090), shared Q8_0 MTP head, BF16 vision projector | 307200 shared engine budget (both engines, YaRN past 262144); LiteLLM group input 271360, output 32768 | Local reasoning, coding, vision, tools, Courier coordinator |
+| `qwen3.8-flash-next-chat` | Same deployments | Same weights, thinking disabled | Same | Non-thinking vision and heartbeat requests |
+| `utility` | Intel GPU, one replica; llama.cpp Vulkan, two slots | Qwen3.5-4B UD-Q4_K_XL | 32768 engine context; LiteLLM input 12288, output 8192 | OpenClaw utility tasks; thinking disabled |
+| `embed` | Intel GPU, one replica | Qwen3-Embedding-0.6B Q8_0 | 4096 via LiteLLM; 32768 engine context | Embeddings for memini and toolhive |
+| `rerank` | Intel GPU, one replica | Qwen3-Reranker-0.6B Q8_0 | 8192 engine context | memini reranking |
 
-The 3090 hosts one always-resident service, `qwen3-8-flash-next-strata` (Strata engine, IQ3_S at 307200-token context).
+The 3090 hosts `qwen3-8-flash-next-strata` with UD-IQ4_XS and a 307200-token context.
 The former `nvidia` ModelPool and ModelRouter — 27B/muse swapping through `nvidia-router-proxy` —
 were retired when Flash-Next took over all local traffic on 2026-11-08; no swapping happens any more.
 See [Shared local inference](coding-loop.md#shared-local-inference) for operations.
 
-One slot on Strata is a measured choice, not a leftover: the 2026-11-19 concurrency qualification (main
+Historical one-slot qualification: the 2026-11-19 concurrency test (main
 `eab3ec0638` restore) tested `--parallel 2` three ways on the live engine — auto (batch slots decode
 undrafted, −22% expert pool), `STRATA_BATCH_MTP=1` (never reaches engine args: the flag is not a launch
 option and batch slots drafted nothing — batch-MTP is not reachable on 0.1.62 one-card), and
@@ -205,15 +200,15 @@ The 0.99 trial failed its startup free-memory requirement. The 0.985 deployment 
 Keep the request cap at 147456. If memory failures appear under load, the agreed fallback is 0.98.
 The TurboQuant trial remains closed because MTP produced repetition loops. Do not retry without evidence that upstream fixes the quality failure.
 
-Flash-Next uses two Gufo sessions and a 64 GiB disk continuation cache.
-Gufo 0.28.1 fixes prefill differences across pass sizes, including short tails after cache restores.
+Flash-Next uses two Gufo sessions and a 64 GiB disk continuation cache. Strata uses two slots, a 96 GiB memory limit, `ple-io=direct`, and an 8 GiB conversation cache. On 2026-11-27, the direct-read pod recorded 1,463 parks, 207 restores, and no RAM-floor refusals over about nine hours. These results describe that workload only.
+Gufo runs image 0.37.0. Version 0.28.1 fixed prefill differences across pass sizes, including short tails after cache restores.
 Its published MTP gains use greedy decoding, not our sampled temperature 1.0 configuration. Upstream also measured slower short replies in some cases.
 No matched local sampled before/after result is recorded here.
 Both local services use idle-aware rollouts (`waitForIdle: true`, `idleTimeoutSeconds: 86400`). Do not restart or wake models to inspect capacity.
 
 Vision requests use Flash-Next. The proxy fallback for `qwen3.8-flash-next-chat` tries MiniMax-M3.1-Flash. Strata's vision path is verified (2026-11-09, data-URL image request answered correctly); all its rungs serve with `supportsVision: true`.
 The gaming PC with a 9070 XT is not configured inference capacity. Radiance and a dual-boot Talos worker remain experiments.
-The `dsv4f-local` alias remains registered, but has no configured InferenceService and cannot serve through that missing backend.
+The former `dsv4f-local` alias is not declared in the current model kustomization.
 Commented manifests in `litellm/kustomization.yaml` are references, not active capacity.
 
 ### Cloud (flat-rate subscriptions)
@@ -306,14 +301,14 @@ Leave output room inside the backend total context, even when metadata lists sep
 | Pool | Ordered members | Effort defaults | Policy |
 | --- | --- | --- | --- |
 | `frontier-pool` | Kimi K3.1 Pro -> GPT-6.2 Astra -> GLM-5.3 (Z.AI) | No effort pin | Frontier escalation; three rungs, no DeepSeek floor |
-| `reasoning-pool` | Kimi K2.8 Preview -> GPT-6.2 Sol -> GLM Flash (Z.AI -> Neuralwatt) -> Flash-Next | K2.8 drops `reasoning_effort` | Planning and hard debugging, then local fallback |
-| `implementation-pool` | GPT-6 Luna -> Strata (Flash-Next IQ3_S) | Luna `high`; Strata `xhigh` | Implementation after the approach is settled |
+| `reasoning-pool` | Kimi K2.8 Preview -> GPT-6.1 Terra -> GLM Flash (Z.AI -> Neuralwatt) -> Flash-Next | K2.8 drops `reasoning_effort` | Planning and hard debugging, then local fallback |
+| `implementation-pool` | GPT-6 Luna -> `qwen3.8-flash-next` | Luna `high` | Implementation after the approach is settled |
 | `qwen3.8-flash-next` | Flash-Next (Gufo and Strata) | Thinking recipe | Agent/thinking lane and Dispatch issue grooming |
-| `qwen3.8-flash-next-chat` | Flash-Next (strata primary -> skirk failover) | Flash-Next `enable_thinking: false` | Chat lane; keeps chat off skirk's engine queue |
+| `qwen3.8-flash-next-chat` | Flash-Next (Gufo and Strata) | Flash-Next `enable_thinking: false` | Non-thinking chat lane |
 | `free-pool` | Eight OpenRouter deployments, listed below | No effort pin | Optional work on public material only |
 
 Opencode declares `implementation-pool` at 147456 tokens, `frontier-pool` at 272000, and `reasoning-pool` at 262144.
-Reasoning rungs declare input limits of 1048576 (K2.8), 272000 (Sol), 262144 (both GLM Flash deployments), and 271360 (Flash-Next).
+Reasoning rungs declare input limits of 1048576 (K2.8), 922000 (Terra), 262144 (Z.AI GLM Flash), 1000000 (Neuralwatt GLM Flash), and 271360 (Flash-Next).
 The 1M standalone GLM alias does not give the reasoning pool a 1M window.
 The Flash-Next rungs declare 271360 input and 32768 output, summing to the 307200 shared engine budget (input + output + 3072 slack). Both engines run 307200 (Gufo with dynamic YaRN, Strata with static YaRN ~1.172), so both engines admit every request that LiteLLM accepts.
 
@@ -588,12 +583,12 @@ power: skirk **48.7 W** serving three models plus an image generation; the 3090 
 
 | Consumer               | In repo?                                                                           | Points at                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ---------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **OpenClaw**           | yes (`.../llm/openclaw/configmap.yaml`)                                            | defaults `minimax/MiniMax-M3.1-Flash` (fallbacks `qwen3.8-flash-next`, `qwen3.8-27b`, `dsv4.1f`); Miso/main `glm-5.3-flash`; Matcha `MiniMax-M3.1-Flash`; Saffron `reasoning-pool`; Sage `muse-glimmer`; subagents `muse-glimmer`; heartbeat `qwen3.8-flash-next-chat`; image `qwen3.8-flash-next-chat`; lossless-claw summary/expansion `qwen3.8-flash-next-chat`                                                                                                                                              |
-| **Hermes**             | yes (`.../llm/hermes/configmap.yaml`)                                              | default `reasoning-pool` (fallbacks `kimi-k3.1` -> `muse-glimmer` -> `qwen3.8-flash-next` -> `glm-5.3` -> `dsv4.1f`); compression/web-extract/approval/session-search `qwen3.8-flash-next`; vision `qwen3.8-flash-next-chat`; roles explorer `MiniMax-M3.1-Flash`, agentic-local `qwen3.8-flash-next`, implementer `implementation-pool`, reviewer `MiniMax-M3.1-Flash`, oracle `glm-5.3-flash`, vision-local `qwen3.8-flash-next-chat` |
+| **OpenClaw**           | yes (`.../llm/openclaw/configmap.yaml`)                                            | defaults `minimax/MiniMax-M3.1-Flash` (fallback `qwen3.8-flash-next`); Miso/main `glm-5.3-flash`; Matcha `MiniMax-M3.1-Flash`; Saffron `reasoning-pool`; Sage `qwen3.8-flash-next-chat`; subagents `qwen3.8-flash-next`; heartbeat `qwen3.8-flash-next-chat`; image `qwen3.8-flash-next-chat`; lossless-claw summary/expansion `qwen3.8-flash-next-chat`                                                                                                                                              |
+| **Hermes**             | yes (`.../llm/hermes/configmap.yaml`)                                              | default `reasoning-pool` (fallbacks `kimi-k3.1` -> `qwen3.8-flash-next` -> `glm-5.4` -> `dsv4.1f`); compression/web-extract/approval/session-search `qwen3.8-flash-next`; vision `qwen3.8-flash-next-chat`; roles explorer `MiniMax-M3.1-Flash`, agentic-local `qwen3.8-flash-next`, implementer `implementation-pool`, reviewer `MiniMax-M3.1-Flash`, oracle `glm-5.3-flash`, vision-local `qwen3.8-flash-next-chat` |
 | **Courier**            | yes (`.../llm/courier/config/laneprofile.yaml`)                                    | Configured consumers: `courier-local` -> `local`, `courier-cloud` -> `local` with the MiniMax-M3.1-Flash solo profile, `courier-frontier` -> `escalated` with the frontier profile (`glm-5.3-flash` coordinator). Queue is shared, not partitioned; models are in the LaneProfiles. |
 | **Dispatch**           | yes (`.../llm/dispatch/helmrelease.yaml`)                                          | groomer -> `qwen3.8-flash-next` (271360 context); lanes `local`, `frontier`, and `backlog`; aliases `normal` -> `local`, `escalated` -> `frontier`, `cloud` -> `local`. Manifest/configuration does not establish runtime claim or completion state.                                                                                                                                                                                                                                                                     |
-| **Opencode** (CLI/Zen) | yes (`.../llm/opencode/configmap.yaml`)                                            | default `auto`; coordinator `reasoning-pool`; coordinator-local `qwen3.8-flash-next`; role subagents `MiniMax-M3.1-Flash`/`implementation-pool`/`qwen3.8-27b`/`qwen3.8-flash-next`/`glm-5.3-flash`, plus the workstation CLI on LiteLLM aliases directly                                                                                                                                                                                                                         |
-| **memini**             | yes (`.../llm/memini/helmrelease.yaml`)                                            | LLM `muse-glimmer`; `embed`; `rerank`                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Opencode** (CLI/Zen) | yes (`.../llm/opencode/configmap.yaml`)                                            | Workstation configuration is outside this repository; model availability depends on the configured LiteLLM aliases                                                                                                                                                                                                                         |
+| **memini**             | yes (`.../llm/memini/helmrelease.yaml`)                                            | LLM `qwen3.8-flash-next-chat`; `embed`; `rerank`                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | **toolhive vMCP**      | yes (`.../llm/toolhive/config/virtualmcpserver.yaml`)                              | `embed` (optimizer)                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **alert-triage**       | yes (`.../observability/alert-triage/helmrelease.yaml`)                            | `qwen3.8-flash-next`                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | **repo-wiki**          | yes (`.../llm/repo-wiki/helmrelease.yaml`)                                         | `WIKI_MODEL: local-strix`, which is not a LiteLLM alias; its key allows `qwen3.8-flash-next-chat`, `qwen3.8-27b-chat`                                                                                                                                                                                                                                                                                                                                                |
@@ -630,25 +625,9 @@ Issue work (picking up issues and opening PRs) runs through Dispatch lanes rathe
 
 ## Current routing + observed usage
 
-Routing today is `simple-shuffle` with hand-written availability fallbacks
-(`kubernetes/apps/base/llm/litellm/litellmproxy.yaml`). `simple-shuffle` spreads a synchronized fan-out
-evenly across a group's deployments; `least-busy` increments its in-flight
-counter _after_ the routing decision, so a burst reads equal counts and piles
-onto the first deployment — wrong for the 3-replica `embed` and `rerank` groups. `qwen3.8-flash-next`
-is a single gufo server with 2 sessions, not a multi-instance group.
+LiteLLM uses `least-busy` in `kubernetes/apps/base/llm/litellm/litellmproxy.yaml`. The two Qwen groups have equal-order Gufo and Strata deployments. Other ordered pools prefer their lower-order deployments. Dispatch requests `qwen3.8-flash-next` directly. `implementation-pool` falls back to that group.
 
-```yaml
-routing_strategy: simple-shuffle
-cooldown_time: 30
-enable_pre_call_checks: true
-fallbacks:
-    - qwen3.8-flash-next: [qwen3.8-27b]
-    - qwen3.8-flash-next-chat: [muse-glimmer, MiniMax-M3.1-Flash]
-    - qwen3.8-27b: [qwen3.8-flash-next]
-    - auto: [dsv4.1f, MiniMax-M3.1-Flash]
-context_window_fallbacks:
-    - qwen3.8-27b: [qwen3.8-flash-next]
-```
+Least-busy reads in-flight counts from Redis, but selection reservations and `max_parallel_requests` limits are per proxy process. The limits are not a shared cap on an engine. The chat group and the reasoning pool also use separate deployment IDs for the same engines. Requests can queue at an engine.
 
 Observed 7-day traffic (Prometheus, 2026-08-23; `litellm_total_tokens_metric_total`, cached input
 included; all consumers combined). Alias names were retro-renamed; rows reflect the models of that date.
@@ -676,8 +655,7 @@ There are two different caches in this stack:
   (`supported_call_types`, #10517); chat completions are not response-cached. It is separate from
   provider prefix caching.
 - OpenClaw model entries set `cache_prompt: true` for `kimi-k2.8`, `kimi-k3.1`, `glm-5.4`,
-  `glm-5.3-flash`, `dsv4.1f` and the local aliases (`qwen3.8-flash-next`, `qwen3.8-27b`,
-  `muse-glimmer`, plus their `-chat` twins); the native MiniMax
+  `glm-5.3-flash`, `dsv4.1f`, `qwen3.8-flash-next`, and `qwen3.8-flash-next-chat`; the native MiniMax
   entries set `cacheRetention: "short"` instead. Providers may report prefix-cache reads in response
   usage, but they do not all expose that usage consistently.
 
@@ -690,8 +668,8 @@ away from GLM based on that counter alone.
 
 ### Context economics and guardrails
 
-OpenClaw main (Miso) intentionally stays on GLM, now `glm-5.3-flash` (Z.AI only).
-Saffron uses `reasoning-pool`; subagents use `muse-glimmer` and heartbeats use
+OpenClaw main (Miso) uses `glm-5.3-flash`, which can fall back to Neuralwatt DeepSeek V4.1 Flash.
+Saffron uses `reasoning-pool`; default subagents use `qwen3.8-flash-next` and heartbeats use
 `qwen3.8-flash-next-chat`. This preserves the quality lanes instead of routing main away from GLM
 merely because one provider's streaming usage telemetry is incomplete.
 
@@ -717,23 +695,13 @@ turn, and start a fresh session after a context incident. A single turn can exce
 Alias limits do not reserve hardware. Requests through different aliases and pools share the same backend sessions and cache.
 The 3090 also serves automated work, so interactive requests compete with that workload.
 
-Current declared limits:
+Gufo and Strata each have two configured sessions. Each Qwen deployment declares `max_parallel_requests: 2`; LiteLLM enforces this limit per proxy process, not per engine. The thinking and non-thinking groups use the same backends but separate deployment IDs. Dispatch uses the thinking group directly.
 
-- The direct 27B alias permits ten parallel requests against eight vLLM sequences. Its chat alias declares no parallel cap.
-- The implementation pool caps its 27B rung at two requests. Its input/output metadata exceeds the backend total context when combined.
-- Muse and both (since-removed) local-pool Muse rungs permitted two requests, matching two llama.cpp slots. local-pool groups removed 2026-11-11 (#12081).
-- Flash-Next permits two sessions. Reasoning and both local pools cap their Flash-Next rungs at two, while grooming caps its rung at one.
-- The bare Flash-Next alias is projected from the InferenceService. Its chat CR declares no parallel cap.
-- The implementation pool marks its 27B rung vision-capable, but the direct alias and running text-only launcher do not support images.
+## Historical smart-routing: the `auto` alias
 
-These discrepancies are documented, not repaired by this pass. Do not infer ten simultaneous long-context requests from the direct alias cap.
-The shared KV pool and fixed sequence state constrain actual concurrency.
-Prefer targeted reads and direct changes for understood work. Delegate only when independent work justifies context, scheduling, and verification costs.
-Agent names are not extra capacity. Flash-Next coordinator, agentic, and vision work share one engine.
+The configuration below is historical. No `auto` LiteLLMModel is declared in the current model kustomization.
 
-## Smart-routing: the `auto` alias
-
-An opt-in `auto` alias routes for **opencode, Zed and pi only**; every other consumer (crons,
+The former opt-in `auto` alias routed for **opencode, Zed and pi only**; every other consumer (crons,
 Courier/Dispatch, Hermes roles, the native MiniMax aliases) stays pinned. It uses LiteLLM's **LLM
 classifier** (`classifier_type: llm`), not the rule-based complexity scorer — see the measurements below.
 
@@ -743,7 +711,7 @@ Tiers (three effective tiers; REASONING is folded into COMPLEX):
 | -------------- | ------------------------------ | -------------------------------------------------------- |
 | SIMPLE         | `qwen3.8-27b` (3090 AutoRound) | Small requests; local, shared capacity                                     |
 | MEDIUM         | `MiniMax-M3.1-Flash`                   | Subscription capacity; still quota-limited                        |
-| COMPLEX        | `reasoning-pool`               | K2.8 -> Sol -> GLM Flash (Z.AI) -> Flash-Next |
+| COMPLEX        | `reasoning-pool`               | K2.8 -> Terra -> GLM Flash (Z.AI) -> Flash-Next |
 | REASONING      | `reasoning-pool`               | Folded — no classifier could separate it                 |
 | default (miss) | `MiniMax-M3.1-Flash`                   | `classifier_fallback: default_model`                     |
 
@@ -752,7 +720,7 @@ every request's path. Session affinity is on (`session_affinity: true`, 3600s TT
 alias classified until 2026-08-22, then `qwen3.8-flash-next`.
 
 `frontier-pool` is deliberately **not** a tier target, but `auto` is not insulated from the weekly
-caps: COMPLEX reaches Kimi K2.8 Preview and GPT-6.2 Sol as `reasoning-pool` rungs 1 and 2, ahead of
+caps: COMPLEX reaches Kimi K2.8 Preview and GPT-6.1 Terra as `reasoning-pool` rungs 1 and 2, ahead of
 GLM Flash on Z.AI, and Flash-Next. Kimi K3 stays in `frontier-pool` or explicit selection.
 
 ### Measured (2026-08-07, LiteLLM 1.95.0)
@@ -796,7 +764,7 @@ Mechanics (verified against LiteLLM source):
   plus `enable_pre_call_checks`, not by any router setting; nothing routes past flash-next's 262k.
 The reasoning pool has no MiniMax rung. The direct MiniMax aliases use the Anthropic Messages endpoint.
 The `auto` MEDIUM tier and classifier-miss default use `MiniMax-M3.1-Flash`.
-Direct ChatGPT aliases are not tier targets, but Sol is reachable through reasoning.
+This historical configuration used a ChatGPT rung in the reasoning pool.
 
 **semantic router** (`auto-semantic` + `router.json`) was once scaffolded but is no longer in the
 repo: `from_json` builds an encoder at startup (crashloop risk on the live gateway), so it would need
@@ -821,7 +789,7 @@ References: LiteLLM [Auto Routing](https://docs.litellm.ai/docs/proxy/auto_routi
 
 `frontier-pool` is the explicit frontier escalation alias. Its strict order is Kimi K3, GPT-6.2 Astra, then GLM-5.3 on Z.AI.
 It has no MiniMax, DeepSeek, or local floor. If all three rungs fail, the request fails instead of degrading to the reasoning lane.
-Sol is in the reasoning pool and a direct alias, not another independent ChatGPT allowance.
+Terra is in the reasoning pool and is also a direct alias. Both use the same ChatGPT allowance.
 Opencode declares a 272000-token ceiling for frontier, matching Astra's declared input ceiling.
 
 Failover can change which model answers. Inspect LiteLLM deployment logs or response model identifiers rather than assume the first rung served the request.
