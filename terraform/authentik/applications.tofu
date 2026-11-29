@@ -12,6 +12,7 @@ locals {
     "Matrix",
     "Miso-Chat",
     "Miso-Gallery",
+    "Miru",
     "Open-WebUI",
     "OpenClaw",
     "Paperless",
@@ -152,12 +153,21 @@ locals {
       launch_url        = "https://miso-gallery.${var.CLUSTER_DOMAIN}/auth/oidc"
       property_mappings = local.default_property_mappings
     },
+    Miru = {
+      client_id         = module.onepassword_application["Miru"].fields["MIRU_CLIENT_ID"]
+      client_secret     = module.onepassword_application["Miru"].fields["MIRU_CLIENT_SECRET"]
+      group             = "media"
+      icon_url          = "https://raw.githubusercontent.com/hononeko/miru/main/web/static/apple-touch-icon.png"
+      redirect_uri      = "https://miru.${var.CLUSTER_DOMAIN}/api/v1/auth/oidc/callback"
+      launch_url        = "https://miru.${var.CLUSTER_DOMAIN}"
+      property_mappings = concat(local.default_property_mappings_verified_email, [authentik_property_mapping_provider_scope.email_verified.id, data.authentik_property_mapping_provider_scope.groups.id])
+    },
     OpenClaw = {
       client_id     = module.onepassword_application["OpenClaw"].fields["OPENCLAW_CLIENT_ID"]
       client_secret = module.onepassword_application["OpenClaw"].fields["OPENCLAW_CLIENT_SECRET"]
-      group             = "ai"
-      icon_url          = "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/openclaw.png"
-      redirect_uri      = "https://generate.${var.CLUSTER_DOMAIN}/oauth2/callback"
+      group         = "ai"
+      icon_url      = "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/openclaw.png"
+      redirect_uri  = "https://generate.${var.CLUSTER_DOMAIN}/oauth2/callback"
       additional_redirect_uris = [
         {
           matching_mode     = "strict",

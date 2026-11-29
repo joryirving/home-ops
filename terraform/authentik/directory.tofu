@@ -7,6 +7,7 @@ locals {
     home           = { name = "Home" }
     infrastructure = { name = "Infrastructure" }
     media          = { name = "Media" }
+    miru_admins    = { name = "Miru Admins" }
     monitoring     = { name = "Monitoring" }
     users          = { name = "Users" }
     workadventure  = { name = "WorkAdventure" }

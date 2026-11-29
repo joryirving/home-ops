@@ -1,0 +1,67 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: miru
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: miru
+  interval: 15m
+  dependsOn: []
+  values:
+    auth:
+      allowLocalLogin: false
+      mode: oidc
+      oidc:
+        adminGroups: Miru Admins
+        clientId: miru
+        enabled: true
+        issuerUrl: https://sso.jory.dev/application/o/miru/
+        redirectUri: https://miru.jory.dev/api/v1/auth/oidc/callback
+        userGroups: Media
+    existingSecret: miru-secret
+    extraEnv:
+      - name: TZ
+        value: America/Edmonton
+      - name: OIDC_CLIENT_SECRET
+        valueFrom:
+          secretKeyRef:
+            key: MIRU_CLIENT_SECRET
+            name: miru-secret
+      - name: PLEX_TOKEN
+        valueFrom:
+          secretKeyRef:
+            key: PLEX_API_KEY
+            name: miru-secret
+    httpRoute:
+      enabled: true
+      hostnames:
+        - miru.jory.dev
+      parentRefs:
+        - name: envoy-external
+          namespace: network
+      rules:
+        - matches:
+            - path:
+                type: PathPrefix
+                value: /
+          timeouts:
+            request: 0s
+    metrics:
+      enabled: true
+      grafanaDashboard:
+        enabled: true
+      serviceMonitor:
+        enabled: true
+    persistence:
+      existingClaim: miru
+    plex:
+      url: http://plex.media.svc.cluster.local:32400
+    server:
+      trustProxyHeaders: true
+    workload:
+      annotations:
+        reloader.stakater.com/auto: "true"
+      kind: Deployment
