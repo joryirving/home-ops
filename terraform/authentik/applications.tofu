@@ -150,7 +150,7 @@ locals {
       icon_url          = "https://raw.githubusercontent.com/hononeko/miru/main/web/static/apple-touch-icon.png"
       redirect_uri      = "https://miru.${var.CLUSTER_DOMAIN}/api/v1/auth/oidc/callback"
       launch_url        = "https://miru.${var.CLUSTER_DOMAIN}"
-      property_mappings = concat(local.default_property_mappings_verified_email, [authentik_property_mapping_provider_scope.email_verified.id, data.authentik_property_mapping_provider_scope.groups.id])
+      property_mappings = concat(local.default_property_mappings_verified_email, [authentik_property_mapping_provider_scope.email_verified.id, authentik_property_mapping_provider_scope.miru_groups.id])
     },
     OpenClaw = {
       client_id     = module.onepassword_application["OpenClaw"].fields["OPENCLAW_CLIENT_ID"]

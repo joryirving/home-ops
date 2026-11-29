@@ -33,6 +33,16 @@ resource "authentik_property_mapping_provider_scope" "litellm_role" {
   EOT
 }
 
+# Current authentik removed the groups scope (entitlements emits app
+# entitlements, not group names); miru gates both roles on a groups claim
+resource "authentik_property_mapping_provider_scope" "miru_groups" {
+  name       = "Miru Groups"
+  scope_name = "groups"
+  expression = <<-EOT
+    return {"groups": [g.name for g in user.ak_groups.all()]}
+  EOT
+}
+
 resource "authentik_property_mapping_provider_scope" "sftpgo_username" {
   name       = "SFTGO Preferred Username"
   scope_name = "preferred_username"
