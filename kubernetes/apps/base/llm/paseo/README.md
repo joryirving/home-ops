@@ -59,7 +59,7 @@ If no daemon password is configured, the endpoint is open. `PASEO_PASSWORD` is p
 One 1Password field — `password` in the item `paseo` — feeds both consumers, and nothing updates them atomically. The daemon re-hashes only at process start, and a container reads its environment only at start. Rotate in this order:
 
 1. Rotate the `password` field of the 1Password item `paseo`.
-2. Wait for both `ExternalSecret`s to sync, then prove both Secrets carry the new value without printing it. Both values derive from the same field, so one digest ties them together: run `kubectl -n llm get secret paseo openclaw -o jsonpath='{.data.PASEO_PASSWORD}{.data.REMOTE_PASEO_PASSWORD}' | sha256sum` before rotating, and re-run it until the digest changes.
+2. Wait for both `ExternalSecret`s to sync. Verify each Secret separately against the new 1Password value without printing the value. Confirm that both values match the new value; a change in a combined digest does not prove that both Secrets have updated.
 3. Restart Paseo first, so the daemon re-hashes the new value: `kubectl -n llm rollout restart deploy/paseo && kubectl -n llm rollout status deploy/paseo`.
 4. Then restart OpenClaw, so its environment carries the new value: `kubectl -n llm rollout restart deploy/openclaw && kubectl -n llm rollout status deploy/openclaw`.
 
