@@ -21,6 +21,8 @@ once — accepted cost of the shared tree.
 
 Checks (default):
   - inventory equality per cluster (missing/extra artifacts, wrong copy source)
+  - every artifact copies shared kubernetes/components/** (child Kustomizations
+    mount them relative to spec.path inside the artifact)
   - static artifact entries only: pathPattern enumerates the whole matched
     subtree and cannot express per-cluster segregation
   - EA consumers resolve through copy destinations to the right artifact
@@ -129,6 +131,21 @@ class Generator:
                 for rule in art.get("copy") or []
                 if str(rule.get("from", "")).endswith("/**")
             )
+        return out
+
+    def missing_components(self):
+        """Artifact entries lacking the shared kubernetes/components copy."""
+        out = []
+        for art in self.artifacts:
+            name = art.get("name", "")
+            if "{" in name or "}" in name:
+                continue
+            if not any(
+                strip_alias(str(rule.get("from", ""))) == COMPONENTS + "**"
+                and strip_alias(str(rule.get("to", "")).rstrip("/")) == COMPONENTS.rstrip("/")
+                for rule in art.get("copy") or []
+            ):
+                out.append(name)
         return out
 
     def dest_map(self):
@@ -243,6 +260,11 @@ def check_generators(gens, consumers):
                 if name in committed:
                     problems.append(f"{cluster}: artifact {name!r} produced by multiple generators")
                 committed[name] = origins
+            for name in gen.missing_components():
+                problems.append(
+                    f"{cluster}: artifact {name!r} omits the shared {COMPONENTS}** copy "
+                    "required by child Kustomizations mounting components relative to spec.path"
+                )
         derived = consumers.get(cluster, {})
         for name in sorted(set(committed) - set(derived)):
             problems.append(f"{cluster}: artifact {name!r} is generated but no consumer overlay under kubernetes/apps/{cluster}/ deploys it (cluster segregation violation)")

@@ -257,6 +257,34 @@ def wrong_artifact_name(repo):
     return code == 1 and "does not match computed" in out, out
 
 
+@case
+def missing_components_copy(repo):
+    """Negative: an artifact omitting the shared components copy fails."""
+    t = open(os.path.join(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml")).read()
+    write(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml", t.replace(
+        """        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+""", "", 1))
+    code, out = run(repo)
+    return code == 1 and "omits the shared kubernetes/components/** copy" in out, out
+
+
+@case
+def ea_app_decommissioned(repo):
+    """Positive: an ExternalArtifact-backed app decommissioned entirely passes."""
+    p = "kubernetes/apps/test/media/kustomization.yaml"
+    with open(os.path.join(repo, p)) as fh:
+        text = fh.read().replace("  - ./gamma.yaml\n", "")
+    write(repo, p, text)
+    os.remove(os.path.join(repo, "kubernetes/apps/test/media/gamma.yaml"))
+    shutil.rmtree(os.path.join(repo, "kubernetes/apps/base/media/gamma"))
+    code, out = run(repo, "--generate")  # decommission includes regenerating the inventory
+    if code != 0:
+        return False, out
+    code, out = run(repo, "--inventory-base", "main")
+    return code == 0 and "note: Flux Kustomization test/gamma decommissioned" in out and "generated but no consumer" not in out, out
+
+
 def main():
     failed = 0
     for fn in CASES:
