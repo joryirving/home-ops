@@ -2,8 +2,8 @@
 """Regression tests for scripts/artifact-generators.py.
 
 Builds a throwaway git repository fixture and runs the validator against
-mutations, covering both directions: accidental pruning/stale-tree overwrites
-must fail, intentional decommissions must pass.
+mutations: cluster-segregation and inventory-drift must fail, correct derived
+inventories, decommissions and --generate round-trips must pass.
 """
 
 from __future__ import annotations
@@ -16,7 +16,20 @@ import tempfile
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "artifact-generators.py")
 
-GENERATOR = """---
+
+def generator_yaml(entries):
+    body = "".join(
+        f"""    - name: {app}
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/media/{app}/**"
+          to: "@artifact/kubernetes/apps/base/media/{app}/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+"""
+        for app in entries
+    )
+    return f"""---
 apiVersion: source.extensions.fluxcd.io/v1beta1
 kind: ArtifactGenerator
 metadata:
@@ -27,27 +40,11 @@ spec:
       kind: GitRepository
       name: flux-system
       namespace: flux-system
-  pathPattern: "@repo/kubernetes/apps/base/{namespace}/{app}"
   artifacts:
-    - name: "{app}"
-      originRevision: "@repo"
-      copy:
-        - from: "@repo/kubernetes/apps/base/{namespace}/{app}/**"
-          to: "@artifact/kubernetes/apps/base/{namespace}/{app}/"
-        - from: "@repo/kubernetes/components/**"
-          to: "@artifact/kubernetes/components/"
-"""
-
-AGGREGATION = """---
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-resources:
-  - ./alpha.yaml
-  - ./gamma.yaml
-"""
+{body}"""
 
 
-def ks(name: str, kind: str, source: str, path: str) -> str:
+def ks(name, kind, source, path):
     return f"""---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -63,11 +60,20 @@ spec:
 """
 
 
+AGGREGATION = """---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./alpha.yaml
+  - ./gamma.yaml
+"""
+
 BASE_FILES = {
-    "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml": GENERATOR,
+    "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml": generator_yaml(["alpha", "gamma"]),
     "kubernetes/components/namespace/dummy.yaml": "# shared components tree\n",
     "kubernetes/apps/base/media/alpha/helmrelease.yaml": "# alpha app\n",
     "kubernetes/apps/base/media/gamma/helmrelease.yaml": "# gamma app\n",
+    "kubernetes/apps/base/media/ghost/helmrelease.yaml": "# undeployed app\n",
     "kubernetes/apps/test/media/kustomization.yaml": AGGREGATION,
     "kubernetes/apps/test/media/alpha.yaml": ks("alpha", "GitRepository", "flux-system", "./kubernetes/apps/base/media/alpha"),
     "kubernetes/apps/test/media/gamma.yaml": ks("gamma", "ExternalArtifact", "gamma", "./kubernetes/apps/base/media/gamma"),
@@ -85,7 +91,7 @@ def write(repo, path, content):
         fh.write(content)
 
 
-def build_fixture() -> str:
+def build_fixture():
     repo = tempfile.mkdtemp(prefix="ag-test-")
     git(repo, "init", "-q", "-b", "main")
     git(repo, "config", "user.email", "test@example.com")
@@ -99,14 +105,9 @@ def build_fixture() -> str:
     return repo
 
 
-def reset(repo):
-    git(repo, "checkout", "-q", "--", ".")
-    git(repo, "clean", "-q", "-f", "-d")
-
-
-def run(repo):
+def run(repo, *extra):
     result = subprocess.run(
-        [sys.executable, os.path.join(repo, "scripts", "artifact-generators.py"), "--inventory-base", "main"],
+        [sys.executable, os.path.join(repo, "scripts", "artifact-generators.py"), *extra],
         cwd=repo, capture_output=True, text=True,
     )
     return result.returncode, result.stdout + result.stderr
@@ -122,9 +123,79 @@ def case(fn):
 
 @case
 def clean_tree(repo):
-    """Positive: untouched tree passes."""
+    """Positive: derived static inventory matching consumers passes."""
     code, out = run(repo)
-    return code == 0, out
+    return code == 0 and "test=2" in out, out
+
+
+@case
+def extra_artifact_not_consumed(repo):
+    """Negative: cluster generates an artifact it does not deploy (segregation violation)."""
+    write(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml", generator_yaml(["alpha", "gamma", "ghost"]))
+    code, out = run(repo)
+    return code == 1 and "'ghost' is generated but no consumer overlay" in out, out
+
+
+@case
+def missing_artifact_for_consumer(repo):
+    """Negative: consumer deploys an app the generator does not declare."""
+    write(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml", generator_yaml(["alpha"]))
+    code, out = run(repo)
+    return code == 1 and "declares no artifact 'gamma'" in out, out
+
+
+@case
+def pathpattern_rejected(repo):
+    """Negative: pathPattern enumeration is rejected in favour of the derived inventory."""
+    write(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml", """---
+apiVersion: source.extensions.fluxcd.io/v1beta1
+kind: ArtifactGenerator
+metadata:
+  name: apps
+spec:
+  sources:
+    - alias: repo
+      kind: GitRepository
+      name: flux-system
+      namespace: flux-system
+  pathPattern: "@repo/kubernetes/apps/base/{namespace}/{app}"
+  artifacts:
+    - name: "{app}"
+      copy:
+        - from: "@repo/kubernetes/apps/base/{namespace}/{app}/**"
+          to: "@artifact/kubernetes/apps/base/{namespace}/{app}/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+""")
+    code, out = run(repo)
+    return code == 1 and "pathPattern" in out, out
+
+
+@case
+def wrong_copy_source(repo):
+    """Negative: artifact copying a base dir different from the consumer's app fails."""
+    t = open(os.path.join(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml")).read()
+    write(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml", t.replace("base/media/gamma/**", "base/media/ghost/**").replace("to: \"@artifact/kubernetes/apps/base/media/gamma/\"", "to: \"@artifact/kubernetes/apps/base/media/gamma/\""))
+    code, out = run(repo)
+    return code == 1 and "copies ['kubernetes/apps/base/media/ghost'], expected ['kubernetes/apps/base/media/gamma']" in out, out
+
+
+@case
+def generate_roundtrip(repo):
+    """Positive: --generate rewrites the inventory from consumers and is idempotent."""
+    write(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml", generator_yaml(["alpha"]))
+    code, out = run(repo)
+    assert code == 1, out
+    code, out = run(repo, "--generate")
+    if code != 0:
+        return False, out
+    code, out = run(repo)
+    if code != 0:
+        return False, out
+    first = open(os.path.join(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml")).read()
+    run(repo, "--generate")
+    second = open(os.path.join(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml")).read()
+    return "name: gamma" in first and first == second, out
 
 
 @case
@@ -134,7 +205,7 @@ def dropped_entry_target_exists(repo):
     with open(os.path.join(repo, p)) as fh:
         text = fh.read().replace("  - ./alpha.yaml\n", "")
     write(repo, p, text)
-    code, out = run(repo)
+    code, out = run(repo, "--inventory-base", "main")
     return code == 1 and "dropped resource entry './alpha.yaml'" in out and "still exists" in out, out
 
 
@@ -147,8 +218,11 @@ def decommission_entry_overlay_and_base_removed(repo):
     write(repo, p, text)
     os.remove(os.path.join(repo, "kubernetes/apps/test/media/alpha.yaml"))
     shutil.rmtree(os.path.join(repo, "kubernetes/apps/base/media/alpha"))
-    code, out = run(repo)
-    return code == 0 and "note: Flux Kustomization test/alpha decommissioned" in out, out
+    code, out = run(repo, "--generate")  # decommission includes regenerating the inventory
+    if code != 0:
+        return False, out
+    code, out = run(repo, "--inventory-base", "main")
+    return code == 0 and "note: Flux Kustomization test/alpha decommissioned" in out and "generated but no consumer" not in out, out
 
 
 @case
@@ -159,37 +233,22 @@ def ks_gone_base_dir_remains(repo):
         text = fh.read().replace("  - ./alpha.yaml\n", "")
     write(repo, p, text)
     os.remove(os.path.join(repo, "kubernetes/apps/test/media/alpha.yaml"))
-    code, out = run(repo)
+    code, out = run(repo, "--inventory-base", "main")
     return code == 1 and "disappeared but its spec.path kubernetes/apps/base/media/alpha still exists" in out, out
 
 
 @case
-def ea_app_decommissioned(repo):
-    """Positive: an ExternalArtifact-backed app decommissioned the same way also passes."""
-    p = "kubernetes/apps/test/media/kustomization.yaml"
-    with open(os.path.join(repo, p)) as fh:
-        text = fh.read().replace("  - ./gamma.yaml\n", "")
-    write(repo, p, text)
-    os.remove(os.path.join(repo, "kubernetes/apps/test/media/gamma.yaml"))
-    shutil.rmtree(os.path.join(repo, "kubernetes/apps/base/media/gamma"))
-    code, out = run(repo)
-    return code == 0 and "note: Flux Kustomization test/gamma decommissioned" in out, out
-
-
-@case
 def wrong_copy_destination(repo):
-    """Negative: artifact copy destination not matching overlay spec.path fails mapping."""
-    p = "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml"
-    with open(os.path.join(repo, p)) as fh:
-        text = fh.read().replace('to: "@artifact/kubernetes/apps/base/{namespace}/{app}/"', 'to: "@artifact/renamed/{namespace}/{app}/"')
-    write(repo, p, text)
+    """Negative: artifact copy destination not matching the EA consumer spec.path fails mapping."""
+    t = open(os.path.join(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml")).read()
+    write(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml", t.replace('to: "@artifact/kubernetes/apps/base/media/gamma/"', 'to: "@artifact/renamed/media/gamma/"'))
     code, out = run(repo)
     return code == 1 and "not inside any artifact copy destination" in out, out
 
 
 @case
 def wrong_artifact_name(repo):
-    """Negative: overlay reading a mismatched artifact name fails mapping."""
+    """Negative: EA consumer reading a mismatched artifact name fails mapping."""
     p = "kubernetes/apps/test/media/gamma.yaml"
     with open(os.path.join(repo, p)) as fh:
         text = fh.read().replace("kind: ExternalArtifact\n    name: gamma", "kind: ExternalArtifact\n    name: wrong")
