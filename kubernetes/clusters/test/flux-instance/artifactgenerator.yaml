@@ -1,5 +1,8 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/source.extensions.fluxcd.io/artifactgenerator_v1beta1.json
+# Derived from the cluster's consumer Kustomizations by scripts/artifact-generators.py --generate.
+# Do not edit by hand: CI regenerates and fails on drift. Only apps deployed by this
+# cluster are listed; kubernetes/base flux-system overlays stay on the GitRepository.
 apiVersion: source.extensions.fluxcd.io/v1beta1
 kind: ArtifactGenerator
 metadata:
@@ -9,12 +12,138 @@ spec:
     - alias: repo
       kind: GitRepository
       name: flux-system
-  pathPattern: "@repo/kubernetes/apps/base/{namespace}/{app}"
+      namespace: flux-system
   artifacts:
-    - name: "{app}"
+    - name: actions-runner-controller
       originRevision: "@repo"
       copy:
-        - from: "@repo/kubernetes/apps/base/{namespace}/{app}/**"
-          to: "@artifact/kubernetes/apps/base/{namespace}/{app}/"
+        - from: "@repo/kubernetes/apps/base/actions-runner-system/actions-runner-controller/**"
+          to: "@artifact/kubernetes/apps/base/actions-runner-system/actions-runner-controller/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: cert-manager
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/cert-manager/cert-manager/**"
+          to: "@artifact/kubernetes/apps/base/cert-manager/cert-manager/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: certificates
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/network/certificates/**"
+          to: "@artifact/kubernetes/apps/base/network/certificates/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: cilium
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/kube-system/cilium/**"
+          to: "@artifact/kubernetes/apps/base/kube-system/cilium/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: cloudflare-dns
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/network/cloudflare-dns/**"
+          to: "@artifact/kubernetes/apps/base/network/cloudflare-dns/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: coredns
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/kube-system/coredns/**"
+          to: "@artifact/kubernetes/apps/base/kube-system/coredns/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: democratic-csi
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/storage/democratic-csi/**"
+          to: "@artifact/kubernetes/apps/base/storage/democratic-csi/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: echo
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/network/echo/**"
+          to: "@artifact/kubernetes/apps/base/network/echo/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: envoy-gateway
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/network/envoy-gateway/**"
+          to: "@artifact/kubernetes/apps/base/network/envoy-gateway/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: external-secrets
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/external-secrets/external-secrets/**"
+          to: "@artifact/kubernetes/apps/base/external-secrets/external-secrets/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: kopiur
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/storage/kopiur/**"
+          to: "@artifact/kubernetes/apps/base/storage/kopiur/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: metrics-server
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/kube-system/metrics-server/**"
+          to: "@artifact/kubernetes/apps/base/kube-system/metrics-server/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: onepassword-connect
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/external-secrets/onepassword-connect/**"
+          to: "@artifact/kubernetes/apps/base/external-secrets/onepassword-connect/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: rbac
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/misospace-ci/rbac/**"
+          to: "@artifact/kubernetes/apps/base/misospace-ci/rbac/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: reloader
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/kube-tools/reloader/**"
+          to: "@artifact/kubernetes/apps/base/kube-tools/reloader/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: snapshot-controller
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/storage/snapshot-controller/**"
+          to: "@artifact/kubernetes/apps/base/storage/snapshot-controller/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: towonel-operator
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/network/towonel-operator/**"
+          to: "@artifact/kubernetes/apps/base/network/towonel-operator/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: tuppr
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/kube-tools/tuppr/**"
+          to: "@artifact/kubernetes/apps/base/kube-tools/tuppr/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+    - name: unifi-dns
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/base/network/unifi-dns/**"
+          to: "@artifact/kubernetes/apps/base/network/unifi-dns/"
         - from: "@repo/kubernetes/components/**"
           to: "@artifact/kubernetes/components/"
