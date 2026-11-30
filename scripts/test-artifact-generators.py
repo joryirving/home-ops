@@ -19,15 +19,15 @@ SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "artifact-gene
 
 def generator_yaml(entries):
     body = "".join(
-        f"""    - name: {app}
+        """    - name: %s
       originRevision: "@repo"
       copy:
-        - from: "@repo/kubernetes/apps/base/media/{app}/**"
-          to: "@artifact/kubernetes/apps/base/media/{app}/"
-        - from: "@repo/kubernetes/components/**"
+%s        - from: "@repo/kubernetes/components/**"
           to: "@artifact/kubernetes/components/"
-"""
-        for app in entries
+""" % (app, "".join(
+            f'        - from: "@repo/{o}/**"\n          to: "@artifact/{o}/"\n' for o in origins
+        ))
+        for app, origins in entries.items()
     )
     return f"""---
 apiVersion: source.extensions.fluxcd.io/v1beta1
@@ -44,14 +44,16 @@ spec:
 {body}"""
 
 
-def ks(name, kind, source, path):
+def ks(name, kind, source, path, depends_on=()):
+    deps = "".join(f"  - name: {d}\n" for d in depends_on)
+    dep_block = f"  dependsOn:\n{deps}" if deps else ""
     return f"""---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
   name: {name}
 spec:
-  interval: 1h
+{dep_block}  interval: 1h
   path: {path}
   sourceRef:
     kind: {kind}
@@ -68,15 +70,27 @@ resources:
   - ./gamma.yaml
 """
 
+BASE_ORIGINS = lambda app: [f"kubernetes/apps/base/media/{app}"]
+
+FIXTURE_GENERATOR = generator_yaml({
+    "alpha": BASE_ORIGINS("alpha"),
+    "gamma": BASE_ORIGINS("gamma"),
+    "delta": BASE_ORIGINS("delta") + ["kubernetes/apps/test/media/config"],
+})
+
 BASE_FILES = {
-    "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml": generator_yaml(["alpha", "gamma"]),
+    "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml": FIXTURE_GENERATOR,
     "kubernetes/components/namespace/dummy.yaml": "# shared components tree\n",
     "kubernetes/apps/base/media/alpha/helmrelease.yaml": "# alpha app\n",
     "kubernetes/apps/base/media/gamma/helmrelease.yaml": "# gamma app\n",
+    "kubernetes/apps/base/media/delta/helmrelease.yaml": "# delta app\n",
     "kubernetes/apps/base/media/ghost/helmrelease.yaml": "# undeployed app\n",
     "kubernetes/apps/test/media/kustomization.yaml": AGGREGATION,
+    "kubernetes/apps/test/media/config/kustomization.yaml": "# cluster-local delta config\n",
     "kubernetes/apps/test/media/alpha.yaml": ks("alpha", "GitRepository", "flux-system", "./kubernetes/apps/base/media/alpha"),
     "kubernetes/apps/test/media/gamma.yaml": ks("gamma", "ExternalArtifact", "gamma", "./kubernetes/apps/base/media/gamma"),
+    "kubernetes/apps/test/media/delta.yaml": ks("delta", "ExternalArtifact", "delta", "./kubernetes/apps/base/media/delta"),
+    "kubernetes/apps/test/media/delta-config.yaml": ks("delta-config", "ExternalArtifact", "delta", "./kubernetes/apps/${CLUSTER}/media/config", depends_on=("delta",)),
 }
 
 
@@ -125,13 +139,13 @@ def case(fn):
 def clean_tree(repo):
     """Positive: derived static inventory matching consumers passes."""
     code, out = run(repo)
-    return code == 0 and "test=2" in out, out
+    return code == 0 and "test=3" in out, out
 
 
 @case
 def extra_artifact_not_consumed(repo):
     """Negative: cluster generates an artifact it does not deploy (segregation violation)."""
-    write(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml", generator_yaml(["alpha", "gamma", "ghost"]))
+    write(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml", generator_yaml({"alpha": BASE_ORIGINS("alpha"), "gamma": BASE_ORIGINS("gamma"), "ghost": BASE_ORIGINS("ghost")}))
     code, out = run(repo)
     return code == 1 and "'ghost' is generated but no consumer overlay" in out, out
 
@@ -139,7 +153,7 @@ def extra_artifact_not_consumed(repo):
 @case
 def missing_artifact_for_consumer(repo):
     """Negative: consumer deploys an app the generator does not declare."""
-    write(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml", generator_yaml(["alpha"]))
+    write(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml", generator_yaml({"alpha": BASE_ORIGINS("alpha")}))
     code, out = run(repo)
     return code == 1 and "declares no artifact 'gamma'" in out, out
 
@@ -183,7 +197,7 @@ def wrong_copy_source(repo):
 @case
 def generate_roundtrip(repo):
     """Positive: --generate rewrites the inventory from consumers and is idempotent."""
-    write(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml", generator_yaml(["alpha"]))
+    write(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml", generator_yaml({"alpha": BASE_ORIGINS("alpha")}))
     code, out = run(repo)
     assert code == 1, out
     code, out = run(repo, "--generate")
@@ -283,6 +297,36 @@ def ea_app_decommissioned(repo):
         return False, out
     code, out = run(repo, "--inventory-base", "main")
     return code == 0 and "note: Flux Kustomization test/gamma decommissioned" in out and "generated but no consumer" not in out, out
+
+
+@case
+def cluster_local_origin_missing(repo):
+    """Negative: artifact missing its cluster-local config directory copy fails."""
+    write(repo, "kubernetes/clusters/test/flux-instance/artifactgenerator.yaml", generator_yaml({
+        "alpha": BASE_ORIGINS("alpha"),
+        "gamma": BASE_ORIGINS("gamma"),
+        "delta": BASE_ORIGINS("delta"),
+    }))
+    code, out = run(repo)
+    return code == 1 and "delta' copies" in out and "kubernetes/apps/test/media/config" in out, out
+
+
+@case
+def cluster_local_without_depends_on(repo):
+    """Negative: cluster-local config Kustomization without an artifact-backed dependsOn fails attribution."""
+    p = "kubernetes/apps/test/media/delta-config.yaml"
+    write(repo, p, ks("delta-config", "ExternalArtifact", "delta", "./kubernetes/apps/${CLUSTER}/media/config"))
+    code, out = run(repo)
+    return code == 1 and "must name exactly one artifact-backed Kustomization" in out, out
+
+
+@case
+def cluster_local_conflicting_depends_on(repo):
+    """Negative: cluster-local config Kustomization spanning two artifacts fails attribution."""
+    p = "kubernetes/apps/test/media/delta-config.yaml"
+    write(repo, p, ks("delta-config", "ExternalArtifact", "delta", "./kubernetes/apps/${CLUSTER}/media/config", depends_on=("delta", "gamma")))
+    code, out = run(repo)
+    return code == 1 and "must name exactly one artifact-backed Kustomization" in out, out
 
 
 def main():
