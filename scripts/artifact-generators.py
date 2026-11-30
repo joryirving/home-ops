@@ -8,8 +8,12 @@ Kustomizations may read an artifact only when their spec.path resolves inside
 the copy rules' destination (@artifact/...) — which is what Flux mounts — and
 the mapped source (@repo/...) must exist on Git.
 
---inventory-base <git-ref> additionally fails when Flux Kustomizations present
-in <ref> disappear from the worktree (catches apps dropped by rebuild mistakes).
+--inventory-base <git-ref> compares Flux Kustomizations and kustomize resource
+entries against the branch merge base. A resource entry dropped while its
+target still exists fails (accidental pruning), and a Flux Kustomization that
+disappeared while its spec.path directory still exists also fails (stale-tree
+overwrite). A Kustomization whose spec.path directory is gone too is treated
+as an intentional decommission and reported as a note.
 
 Note: shared components (kubernetes/components/**) are copied into every
 artifact because child Kustomizations mount them via relative paths inside the
@@ -168,11 +172,11 @@ def kustomize_entries(text):
 
 
 def worktree_inventory():
-    ks, entries = set(), set()
-    paths = glob.glob(os.path.join(REPO, "kubernetes/apps/**", "*.yaml"), recursive=True)
-    paths = [p for p in paths if "/apps/base/" not in p]
-    paths += glob.glob(os.path.join(REPO, "kubernetes/clusters/**", "*.yaml"), recursive=True)
-    for f in paths:
+    ks, entries, paths = set(), set(), {}
+    files = glob.glob(os.path.join(REPO, "kubernetes/apps/**", "*.yaml"), recursive=True)
+    files = [p for p in files if "/apps/base/" not in p]
+    files += glob.glob(os.path.join(REPO, "kubernetes/clusters/**", "*.yaml"), recursive=True)
+    for f in files:
         rp = rel(f)
         text = open(f).read()
         for d in flux_ks_docs(text):
@@ -181,11 +185,11 @@ def worktree_inventory():
                 ks.add((ks_cluster(rp), name))
         for entry in kustomize_entries(text):
             entries.add((os.path.dirname(rp), entry))
-    return ks, entries
+    return ks, entries, paths
 
 
 def ref_inventory(ref):
-    ks, entries = set(), set()
+    ks, entries, paths = set(), set(), {}
     listing = subprocess.run(
         ["git", "ls-tree", "-r", "--name-only", ref, "--", "kubernetes/apps", "kubernetes/clusters"],
         cwd=REPO, capture_output=True, text=True, check=True,
@@ -196,10 +200,25 @@ def ref_inventory(ref):
         for d in flux_ks_docs(blob):
             name = (d.get("metadata") or {}).get("name")
             if name:
-                ks.add((ks_cluster(path), name))
+                key = (ks_cluster(path), name)
+                ks.add(key)
+                p = (d.get("spec") or {}).get("path")
+                if p and key not in paths:
+                    paths[key] = p
         for entry in kustomize_entries(blob):
             entries.add((os.path.dirname(path), entry))
-    return ks, entries
+    return ks, entries, paths
+
+
+def ks_target_present(cluster, spec_path):
+    """True when the KS spec.path directory still exists in the worktree.
+
+    ${CLUSTER}-templated paths resolve against the KS's own cluster directory;
+    ExternalArtifact paths share the repo layout, so a repo check is meaningful.
+    """
+    if not spec_path:
+        return False
+    return os.path.isdir(os.path.join(REPO, norm(spec_path.replace("${CLUSTER}", cluster))))
 
 
 def validate(cluster_filter=None, verbose=False):
@@ -303,12 +322,16 @@ def main():
             base_ref = mb.stdout.strip()  # only judge changes this branch actually made
         else:
             base_ref = base.stdout.strip()
-        base_ks, base_entries = ref_inventory(base_ref)
-        wt_ks, wt_entries = worktree_inventory()
+        base_ks, base_entries, base_paths = ref_inventory(base_ref)
+        wt_ks, wt_entries, _wt_paths = worktree_inventory()
         failed = False
         for cluster, name in sorted(base_ks - wt_ks):
-            print(f"ERROR: Flux Kustomization {cluster}/{name} from {base_ref} is missing in the worktree")
-            failed = True
+            target = base_paths.get((cluster, name))
+            if ks_target_present(cluster, target):
+                print(f"ERROR: Flux Kustomization {cluster}/{name} disappeared but its spec.path {norm(target)} still exists (accidental pruning or stale-tree overwrite)")
+                failed = True
+            else:
+                print(f"note: Flux Kustomization {cluster}/{name} decommissioned (spec.path {'removed' if target else 'unknown'})")
         for cluster, name in sorted(wt_ks - base_ks):
             print(f"note: new Flux Kustomization {cluster}/{name}")
         for key in sorted(base_entries - wt_entries):
