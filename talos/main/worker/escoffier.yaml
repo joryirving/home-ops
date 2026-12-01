@@ -1,0 +1,84 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/siderolabs/talos/refs/heads/release-1.14/website/content/v1.14/schemas/config.schema.json
+machine:
+  kernel:
+    modules:
+      - name: ivc_ext
+      - name: tegra_hv
+      - name: host1x
+      - name: host1x_nvhost
+      - name: host1x_fence
+      - name: nvhwpm
+      - name: tegra_drm
+      - name: nvmap
+      - name: mc_utils
+      - name: nvgpu
+      - name: governor_pod_scaling
+---
+apiVersion: v1alpha1
+kind: UnattendedInstallConfig
+installer:
+  image: ghcr.io/schwankner/custom-installer-jp7:v1.14.7-6.18.65-nvgpu39.2.1-jp7-2@sha256:ef9df12ad669e5db9c86ee557f85a85326f6dbe68b79f6d9435f834fbc74bdf0
+provisioning:
+  diskSelector:
+    match: disk.serial == "204209A00247"
+  wipe: true
+---
+apiVersion: v1alpha1
+kind: CRICustomizationConfig
+name: jetson-cdi
+content: |
+  [plugins."io.containerd.cri.v1.runtime"]
+    enable_cdi = true
+    cdi_spec_dirs = ["/var/run/cdi"]
+---
+apiVersion: v1alpha1
+kind: SysctlConfig
+params:
+  kernel.kexec_load_disabled: "1"
+---
+apiVersion: v1alpha1
+kind: KubeNodeConfig
+labels:
+  accelerator: jetson-orin
+---
+apiVersion: v1alpha1
+kind: KubeletConfig
+extraArgs:
+  max-pods: "50"
+config:
+  registerWithTaints:
+    - effect: NoSchedule
+      key: llm-workload
+      value: "true"
+---
+apiVersion: v1alpha1
+kind: BondConfig
+name: bond0
+links:
+  - enP8p1s0
+bondMode: active-backup
+miimon: 100
+---
+apiVersion: v1alpha1
+kind: VLANConfig
+name: bond0.70
+vlanID: 70
+parent: bond0
+mtu: 1500
+---
+apiVersion: v1alpha1
+kind: VLANConfig
+name: bond0.90
+vlanID: 90
+parent: bond0
+mtu: 1500
+---
+apiVersion: v1alpha1
+kind: DHCPv4Config
+name: bond0
+clientIdentifier: mac
+---
+apiVersion: v1alpha1
+kind: HostnameConfig
+hostname: escoffier
