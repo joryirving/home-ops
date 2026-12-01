@@ -1,0 +1,300 @@
+---
+# Jetson r39 CDI setup, adapted from schwankner/talos-jetson-orin v1.14.7-nvgpu39.2.1-jp7-2.
+#
+# Same job as manifests/gpu/cdi-setup-r36.yaml (r36 line), for the r39 image (see docs/jetpack7.md). Differences:
+#
+#   1. Libraries come from NVIDIA's apt repository, component "som" (not "t234", which does not
+#      exist for r39): nvidia-l4t-core, nvidia-l4t-cuda-nvgpu and nvidia-l4t-cuda, about 26 MB.
+#      The restore-libs init container downloads the three debs once per version, verifies
+#      their SHA-256 and copies the libcuda closure to /var/lib/nvidia-tegra-libs/tegra.
+#      Only the GA10B firmware (nvidia-firmware-ext extension) is part of the node image.
+#
+#   2. More device nodes. The r39 libraries also open /dev/host1x-fence (host1x-fence.ko) and
+#      the /dev/nvhost-* and /dev/host1x-* nodes that exist; every char device found is injected.
+#      The r36 /dev/nvhost-ctrl compatibility symlink is gone.
+#
+#   3. Firmware: nothing to do. The nvidia-firmware-ext extension puts the GA10B files in
+#      /usr/lib/firmware/nvidia/ga10b, where the kernel finds them on its default search path.
+#      Inspect old firmware overrides separately before migration.
+#
+#   4. Writes /var/run/cdi/nvidia-jetson.yaml (spec generated dynamically from the device nodes
+#      that actually exist) and keeps it alive across tmpfs resets.
+#
+# Apply (JetPack r39 image only; do not apply together with the r36 manifest):
+#   kubectl apply -f manifests/gpu/cdi-setup.yaml
+---
+# Shell scripts are stored in a ConfigMap to keep the DaemonSet YAML readable
+# and avoid any YAML escaping issues with complex heredocs / multi-line strings.
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/core_v1_configmap.json
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nvidia-cdi-setup-scripts
+  namespace: kube-system
+data:
+  # ── restore-libs.sh ───────────────────────────────────────────────────────
+  # Downloads the r39 userspace libraries libcuda needs from NVIDIA's apt repository
+  # (component "som") into /var/lib/nvidia-tegra-libs/tegra if missing or of another version.
+  # The package versions and SHA-256 sums are pinned (taken from
+  # https://repo.download.nvidia.com/jetson/som/dists/r39.2/main/binary-arm64/Packages);
+  # CI (.github/workflows/check-r39-userspace.yaml) runs this very script and checks that the
+  # result is the complete closure of libcuda.so.1 plus the PTX JIT compiler (see PTX_* below).
+  # DEST, APT_BASE and PTX_BASE can be overridden.
+  restore-libs.sh: |
+    #!/bin/sh
+    set -eu
+    DEST="${DEST:-/nvidia-libs/tegra}"
+    APT_BASE="${APT_BASE:-https://repo.download.nvidia.com/jetson/som}"
+    REL="39.2.1-20260806224157"
+    PKGS="nvidia-l4t-core:277a6fb25f2c06cc2dee6d352bef3abb15929739f396fea1cee70d1dea83008b
+    nvidia-l4t-cuda-nvgpu:a70b1a731eaaf8a528428f1f8fe882ba5b06d670d8ffe28c338342fd195eb302
+    nvidia-l4t-cuda:a8f65b17c3dc9cae34d77e3a3481b809a49443d83241d85d5fea36525af6ab51"
+    # PTX JIT compiler: libcuda loads it for every kernel that has no native code for the GPU
+    # (sm_87), which includes the CUDA 13 builds of Ollama and the PyTorch/vLLM wheels. It is not
+    # in the L4T debs; the "common" component's CUDA compat package carries it. Only this one
+    # file is used, never that package's libcuda. 595.71.05 is the newest 595.x in the repo; the
+    # JetPack 7.2 driver is 595.78 and the difference caused no problem (tested on Orin NX 16 GB).
+    PTX_BASE="${PTX_BASE:-https://repo.download.nvidia.com/jetson/common}"
+    PTX_VER="595.71.05"
+    PTX_DEB="cuda-compat-13-2_${PTX_VER}-1ubuntu1_arm64.deb"
+    PTX_SHA="c0ff7784c64be2896997d1a5a64f774d6f2d13f3a152e496eeb8400a6ce2cd88"
+    MARK="${DEST}/.l4t-${REL}-ptx${PTX_VER}"
+    MIN_SIZE=50000000   # libcuda.so.1.1 is about 91 MB
+
+    if [ -f "${MARK}" ] && \
+       [ "$(stat -c%s "${DEST}/libcuda.so.1.1" 2>/dev/null || echo 0)" -gt "${MIN_SIZE}" ]; then
+      echo "JetPack r39 libs ${REL} already present ($(ls "${DEST}" | wc -l) files). Skipping."
+      exit 0
+    fi
+
+    echo "JetPack r39 libs ${REL} missing or stale, installing from ${APT_BASE}..."
+    if ! command -v curl >/dev/null 2>&1; then
+      apt-get update -qq && apt-get install -y -qq curl ca-certificates
+    fi
+
+    TMP="$(mktemp -d)"
+    trap 'rm -rf "${TMP}"' EXIT
+    for e in ${PKGS}; do
+      p="${e%%:*}"; sha="${e##*:}"
+      f="${p}_${REL}_arm64.deb"
+      curl -fsSL --retry 3 -o "${TMP}/${f}" "${APT_BASE}/pool/main/n/${p}/${f}"
+      echo "${sha}  ${TMP}/${f}" | sha256sum -c -
+      dpkg-deb -x "${TMP}/${f}" "${TMP}/x-${p}"
+    done
+
+    curl -fsSL --retry 3 -o "${TMP}/${PTX_DEB}" \
+      "${PTX_BASE}/pool/main/n/nvidia-graphics-drivers/${PTX_DEB}"
+    echo "${PTX_SHA}  ${TMP}/${PTX_DEB}" | sha256sum -c -
+    # Extract just the one library (the package unpacks to about 400 MB).
+    PTX_LIB="usr/local/cuda-13.2/compat/libnvidia-ptxjitcompiler.so.${PTX_VER}"
+    mkdir -p "${TMP}/x-ptx"
+    dpkg-deb --fsys-tarfile "${TMP}/${PTX_DEB}" | tar -xf - -C "${TMP}/x-ptx" "./${PTX_LIB}"
+
+    NEW="${DEST}.new"
+    rm -rf "${NEW}" && mkdir -p "${NEW}"
+    NV=usr/lib/aarch64-linux-gnu/nvidia
+    for l in libnvos libnvrm_chip libnvrm_gpu libnvrm_host1x libnvrm_mem libnvrm_sync \
+             libnvsciipc libnvsocsys libnvtegrahv; do
+      cp -L "${TMP}/x-nvidia-l4t-core/${NV}/${l}.so" "${NEW}/"
+    done
+    cp -L "${TMP}/x-nvidia-l4t-cuda-nvgpu/opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1.1" "${NEW}/"
+    # libcuda dlopen()s these two at cuInit; without libnvcucompat.so cuInit returns 999
+    for l in libnvcucompat libnvcuextend; do
+      cp -L "${TMP}/x-nvidia-l4t-cuda/${NV}/${l}.so" "${NEW}/"
+    done
+    cp -L "${TMP}/x-ptx/${PTX_LIB}" "${NEW}/"
+    ln -s "libnvidia-ptxjitcompiler.so.${PTX_VER}" "${NEW}/libnvidia-ptxjitcompiler.so.1"
+    ln -s libcuda.so.1.1 "${NEW}/libcuda.so.1"
+    ln -s libcuda.so.1 "${NEW}/libcuda.so"
+    touch "${NEW}/${MARK##*/}"
+    rm -rf "${DEST}" && mv "${NEW}" "${DEST}"
+
+    echo "Done. $(ls "${DEST}" | wc -l) files installed."
+    echo "  libcuda.so.1.1 : $(stat -c%s "${DEST}/libcuda.so.1.1") bytes"
+    echo "  ptxjit         : $(stat -c%s "${DEST}/libnvidia-ptxjitcompiler.so.${PTX_VER}") bytes"
+
+  # ── cdi-writer.sh ─────────────────────────────────────────────────────────
+  # Runs in the long-lived container: sets up firmware, device
+  # permissions, and writes the CDI spec.  Loops every 60 s to regenerate the
+  # spec if /var/run is cleared (tmpfs reset after host reboot).
+  cdi-writer.sh: |
+    #!/bin/sh
+    set -e
+
+    CDI_DIR=/var/run/cdi
+    CDI_SPEC="${CDI_DIR}/nvidia-jetson.yaml"
+
+    write_cdi_spec() {
+      mkdir -p "${CDI_DIR}"
+
+      # /etc/nv_tegra_release for GPU containers. vLLM (and other JetPack tools) detect a Jetson
+      # through this file when NVML is missing, which it always is on Tegra. Written before the
+      # spec, so the file exists whenever the spec mounts it.
+      echo '# R39 (release), REVISION: 2.1, GCID: 0, BOARD: generic, EABI: aarch64, DATE: n/a' > /host-var/lib/nvidia-tegra-libs/nv_tegra_release
+
+      # Open the spec file and write each section with echo/printf.
+      # We avoid heredocs because the YAML-in-YAML nesting makes indentation
+      # tricky; individual echo statements are unambiguous.
+
+      {
+        echo 'cdiVersion: "0.5.0"'
+        echo 'kind: "nvidia.com/gpu"'
+        echo 'devices:'
+        echo '  - name: "0"'
+        echo '    containerEdits:'
+        echo '      deviceNodes:'
+        # Device strategy: inject all nvgpu/* devices + /dev/dri/renderD128.
+        #
+        # /dev/dri/renderD128 is the DRM render node created by tegra-drm.ko (OE4T build).
+        # libcuda.so opens this node during cuInit to enumerate the iGPU.
+        # Without it, cuInit returns 801 (CUDA_ERROR_NOT_SUPPORTED).
+        #
+        # r39: the libraries also open /dev/host1x-fence and whichever /dev/nvhost-* and
+        # /dev/host1x-* nodes exist; those are injected below when they are real char devices.
+
+        # All /dev/nvgpu/igpu0/* char devices
+        for dev in $(find /dev/nvgpu/igpu0/ -type c 2>/dev/null | sort); do
+          printf '        - path: %s\n          permissions: rw\n' "${dev}"
+        done
+
+        # /dev/nvmap — required for GPU memory allocation
+        if [ -c /dev/nvmap ]; then
+          printf '        - path: /dev/nvmap\n          permissions: rw\n'
+        fi
+
+        # /dev/host1x-fence (host1x-fence.ko) and any /dev/nvhost-* / /dev/host1x-* node that
+        # exists. Only real char devices: CDI rejects symlinks ("not a device node").
+        for dev in $(find /dev -maxdepth 1 \( -name 'host1x-*' -o -name 'nvhost-*' \) -type c 2>/dev/null | sort); do
+          printf '        - path: %s\n          permissions: rw\n' "${dev}"
+        done
+
+        # /dev/dri/renderD128: DRM render node created by tegra-drm.ko (OE4T build).
+        # Required by libcuda.so for GPU enumeration on Tegra (cuInit).
+        # Inject only when the node actually exists (requires tegra-drm extension).
+        if [ -c /dev/dri/renderD128 ]; then
+          printf '        - path: /dev/dri/renderD128\n          permissions: rw\n'
+        fi
+        echo '      mounts:'
+        echo '        # Bind-mount the JetPack r39 library directory written by the restore-libs'
+        echo '        # init container (libcuda and the libraries it needs).'
+        echo '        - hostPath: /var/lib/nvidia-tegra-libs/tegra'
+        echo '          containerPath: /usr/lib/aarch64-linux-gnu/nvidia'
+        echo '          options: [ro, bind]'
+        echo '        - hostPath: /var/lib/nvidia-tegra-libs/nv_tegra_release'
+        echo '          containerPath: /etc/nv_tegra_release'
+        echo '          options: [ro, bind]'
+        echo '      env:'
+        echo '        # Prepend the r39 libs so they shadow any stubs in the image.'
+        echo '        - "LD_LIBRARY_PATH=/usr/lib/aarch64-linux-gnu/nvidia:/usr/local/cuda/lib:/usr/local/cuda/lib64:/usr/local/cuda/compat"'
+        # containerEdits at spec root must be an object (ContainerEdits), not an
+        # array.  Omit it entirely — it is optional and defaults to empty.
+        # (Writing 'containerEdits: []' causes containerd to reject the spec with
+        #  "cannot unmarshal array into Go struct field Spec.containerEdits")
+      } > "${CDI_SPEC}.tmp"
+      mv "${CDI_SPEC}.tmp" "${CDI_SPEC}"
+
+      DEV_COUNT=$(grep -c 'path: /dev/' "${CDI_SPEC}" 2>/dev/null || echo 0)
+      echo "[cdi-setup] CDI spec written: ${CDI_SPEC} (${DEV_COUNT} device nodes)"
+    }
+
+    # Wait for the devices required by the CUDA driver before publishing.
+    until [ -c /dev/nvgpu/igpu0/ctrl ] && [ -c /dev/nvmap ] && [ -c /dev/host1x-fence ] && [ -c /dev/dri/renderD128 ]; do
+      sleep 2
+    done
+    write_cdi_spec
+    echo "[cdi-setup] Setup complete — entering watch loop (60 s interval)"
+
+    # ── Watch loop: regenerate spec if /var/run is cleared ─────────────────
+    while true; do
+      sleep 60
+      if [ ! -f "${CDI_SPEC}" ]; then
+        echo "[cdi-setup] CDI spec missing — regenerating..."
+        write_cdi_spec
+      fi
+    done
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/apps_v1_daemonset.json
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: nvidia-cdi-setup
+  namespace: kube-system
+  labels:
+    app: nvidia-cdi-setup
+spec:
+  selector:
+    matchLabels:
+      app: nvidia-cdi-setup
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: nvidia-cdi-setup
+    spec:
+      # Boot ordering: this pod needs neither the pod network nor the Kubernetes API. hostNetwork skips
+      # the CNI, which is not ready for the first minute after a reboot (sandbox creation fails with
+      # "network is not ready"), and without the service account token it does not wait for the API
+      # server either. So the GPU is registered and the CDI spec written before GPU workloads start;
+      # otherwise the first GPU pod after a reboot fails with UnexpectedAdmissionError.
+      hostNetwork: true
+      automountServiceAccountToken: false
+      nodeSelector:
+        accelerator: jetson-orin
+      tolerations:
+        - key: llm-workload
+          operator: Exists
+          effect: NoSchedule
+      priorityClassName: system-node-critical
+
+      # ── Step 1: fetch the JetPack r39 libs (once per version) ───────────
+      initContainers:
+        - name: restore-libs
+          image: ubuntu:22.04@sha256:2926e8e6ef0b816e19849e33ccc728c72b921a428286e6595d52fa92c5716626
+          command: ["/bin/sh", "/scripts/restore-libs.sh"]
+          volumeMounts:
+            - name: nvidia-libs
+              mountPath: /nvidia-libs
+            - name: scripts
+              mountPath: /scripts
+
+      # ── Step 2: firmware + device setup + CDI spec ──────────────────────
+      containers:
+        - name: cdi-writer
+          image: busybox:1.36@sha256:bd44eb136a95dcc8dc58995e43abc40a413f2e8e3d4a2aae6bccbe94686acb05
+          command: ["/bin/sh", "/scripts/cdi-writer.sh"]
+          securityContext:
+            privileged: true
+          resources:
+            requests:
+              cpu: 5m
+              memory: 8Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi
+          volumeMounts:
+            - name: dev
+              mountPath: /dev
+            - name: nvidia-libs
+              mountPath: /host-var/lib/nvidia-tegra-libs
+            - name: cdi-dir
+              mountPath: /var/run/cdi
+            - name: scripts
+              mountPath: /scripts
+
+      volumes:
+        - name: nvidia-libs
+          hostPath:
+            path: /var/lib/nvidia-tegra-libs
+            type: DirectoryOrCreate
+        - name: dev
+          hostPath:
+            path: /dev
+        - name: cdi-dir
+          hostPath:
+            path: /var/run/cdi
+            type: DirectoryOrCreate
+        - name: scripts
+          configMap:
+            name: nvidia-cdi-setup-scripts
+            defaultMode: 0755
