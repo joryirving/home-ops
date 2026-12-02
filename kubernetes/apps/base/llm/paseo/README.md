@@ -38,6 +38,19 @@ Reloader watches the ConfigMap. The pod template holds the annotation `reloader.
 
 Do not merge this file while a session is live. The merge restarts the Paseo pod, and the restart ends every active session. Get an explicit go-ahead first.
 
+### Shared agent policy
+
+The source is [dotfiles](https://github.com/joryirving/dotfiles/tree/main/home/.chezmoitemplates). `policy-revision.txt` pins the exact commit. The daemon receives the canonical policy in `config/paseo.json`; OpenCode reads the shared policy, worker authority, review workflow and cluster Dispatch identity from `/etc/paseo/agent-policy.md`. Coordinator role prompts come from dotfiles; cluster models, providers and MCP settings remain local.
+
+The Paseo Policy workflow checks the generated files on PRs and proposes a synchronization PR when the upstream policy changes. It does not merge or deploy. To regenerate manually from a specific revision:
+
+```bash
+node .github/scripts/sync-paseo-policy.mjs --revision <dotfiles-commit-sha>
+node .github/scripts/sync-paseo-policy.mjs --check
+```
+
+Review the generated diff and merge only when no active Paseo sessions would be interrupted. Runtime reads only local mounted configuration; GitHub is required for synchronization and CI, not inference.
+
 ## Authentication
 
 The endpoint uses the existing daemon password. Nothing new is involved.

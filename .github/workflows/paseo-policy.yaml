@@ -1,0 +1,92 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Paseo Policy
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "kubernetes/apps/base/llm/paseo/**"
+      - ".github/scripts/sync-paseo-policy.mjs"
+      - ".github/workflows/paseo-policy.yaml"
+  schedule:
+    - cron: "37 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Paseo Policy - Check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check pinned policy
+        run: node .github/scripts/sync-paseo-policy.mjs --check
+
+  sync:
+    name: Paseo Policy - Propose Update
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: paseo-policy-sync
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Render latest policy
+        id: render
+        run: |
+          set -euo pipefail
+          revision="$(git ls-remote https://github.com/joryirving/dotfiles.git refs/heads/main | cut -f1)"
+          node .github/scripts/sync-paseo-policy.mjs --revision "$revision"
+          node .github/scripts/sync-paseo-policy.mjs --check
+          git add kubernetes/apps/base/llm/paseo
+          if git diff --cached --quiet -- . ':(exclude)kubernetes/apps/base/llm/paseo/policy-revision.txt'; then
+            exit 0
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+      - name: Generate bot token
+        if: steps.render.outputs.revision != ''
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.SAFFRON_CLIENT_ID }}
+          private-key: ${{ secrets.SAFFRON_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open synchronization PR
+        if: steps.render.outputs.revision != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REVISION: ${{ steps.render.outputs.revision }}
+        run: |
+          set -euo pipefail
+          if [[ "$(gh pr list --state open --limit 100 --json headRefName --jq '[.[] | select(.headRefName | startswith("automation/paseo-policy-"))] | length')" != "0" ]]; then
+            echo "A policy synchronization PR is already open."
+            exit 0
+          fi
+          branch="automation/paseo-policy-${REVISION:0:12}"
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then
+            echo "The synchronization branch already exists; not overwriting it."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(paseo): sync shared agent policy"
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$branch"
+          gh pr create --base main --head "$branch" --title "chore(paseo): sync shared agent policy" --body "Synchronize dotfiles policy at $REVISION. Pinned policy check passed. Merge only when Paseo has no active sessions; Reloader will restart the pod."
