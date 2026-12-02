@@ -94,6 +94,45 @@ class ParseBumpsTests(unittest.TestCase):
         self.assertEqual(bumps[0]["kind"], "chart")
         self.assertEqual(bumps[0]["artifact"], "ghcr.io/bjw-s-labs/helm/app-template")
 
+    def test_inline_chart_bump_with_url_outside_diff_hunk(self):
+        import os
+        import tempfile
+
+        manifest = """\
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: echo
+spec:
+  chart:
+    kind: OCIRepository
+    spec:
+      ref:
+        tag: 4.6.2
+      url: oci://ghcr.io/bjw-s-labs/helm/app-template
+  interval: 1h
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            hr_path = os.path.join(tmp, "kubernetes", "apps", "base", "network", "echo", "helmrelease.yaml")
+            os.makedirs(os.path.dirname(hr_path), exist_ok=True)
+            with open(hr_path, "w", encoding="utf-8") as f:
+                f.write(manifest)
+            rel_path = "kubernetes/apps/base/network/echo/helmrelease.yaml"
+            diff = f"""\
++++ b/{rel_path}
+@@ -8,3 +8,3 @@ spec:
+       ref:
+-        tag: 4.5.0
++        tag: 4.6.2
+"""
+            bumps = uie.parse_bumps(diff)
+            self.assertEqual(len(bumps), 1)
+            self.assertIsNone(bumps[0]["artifact"])
+            bumps[0]["path"] = hr_path
+            uie.resolve_bump_from_manifest(bumps[0])
+            self.assertEqual(bumps[0]["kind"], "chart")
+            self.assertEqual(bumps[0]["artifact"], "ghcr.io/bjw-s-labs/helm/app-template")
+
 
 if __name__ == "__main__":
     unittest.main()
