@@ -220,11 +220,24 @@ def missing_optional_flag_rejected(repo):
 
 
 @case
+def underscore_artifact_name(repo):
+    """Negative: underscores are invalid in Kubernetes object names even though label values allow them."""
+    write(repo, "kubernetes/apps/base/media/bad_name/helmrelease.yaml", "# underscore app\n")
+    write(repo, "kubernetes/apps/test/media/apps/bad_name/ks.yaml", app_ks("bad_name"))
+    p = "kubernetes/apps/test/media/kustomization.yaml"
+    write(repo, p, open(os.path.join(repo, p)).read().replace(
+        "  - ./apps/gamma/ks.yaml\n", "  - ./apps/gamma/ks.yaml\n  - ./apps/bad_name/ks.yaml\n"
+    ))
+    code, out = run(repo)
+    return code == 1 and "DNS label" in out, out
+
+
+@case
 def invalid_label_name(repo):
     """Negative: directory names outside Kubernetes label-value rules stall the generator."""
     write(repo, "kubernetes/apps/test/media/apps/Bad_Name/ks.yaml", app_ks("Bad_Name"))
     code, out = run(repo)
-    return code == 1 and "DNS-1123" in out, out
+    return code == 1 and "DNS label" in out, out
 
 
 @case
@@ -324,7 +337,7 @@ def decommission_app(repo):
 
 @case
 def ks_gone_base_dir_remains(repo):
-    """Negative: overlay and entry removed but the base app directory remains (stale-tree overwrite)."""
+    """Negative: sole consumer removed while the base app directory remains (stale-tree overwrite)."""
     shutil.rmtree(os.path.join(repo, "kubernetes/apps/test/media/apps/alpha"))
     p = "kubernetes/apps/test/media/kustomization.yaml"
     write(repo, p, open(os.path.join(repo, p)).read().replace("  - ./apps/alpha/ks.yaml\n", ""))
@@ -333,8 +346,34 @@ def ks_gone_base_dir_remains(repo):
 
 
 @case
+def dotted_artifact_name(repo):
+    """Negative: dots are valid DNS subdomains but not DNS labels used for artifact names."""
+    write(repo, "kubernetes/apps/base/media/app.example/helmrelease.yaml", "# dotted app\n")
+    write(repo, "kubernetes/apps/test/media/apps/app.example/ks.yaml", app_ks("app.example"))
+    p = "kubernetes/apps/test/media/kustomization.yaml"
+    write(repo, p, open(os.path.join(repo, p)).read().replace(
+        "  - ./apps/gamma/ks.yaml\n", "  - ./apps/gamma/ks.yaml\n  - ./apps/app.example/ks.yaml\n"
+    ))
+    code, out = run(repo)
+    return code == 1 and "DNS label" in out, out
+
+
+@case
+def leading_hyphen_artifact_name(repo):
+    """Negative: names must start and end with an alphanumeric character."""
+    write(repo, "kubernetes/apps/base/media/-leading/helmrelease.yaml", "# hyphen app\n")
+    write(repo, "kubernetes/apps/test/media/apps/-leading/ks.yaml", app_ks("-leading"))
+    p = "kubernetes/apps/test/media/kustomization.yaml"
+    write(repo, p, open(os.path.join(repo, p)).read().replace(
+        "  - ./apps/gamma/ks.yaml\n", "  - ./apps/gamma/ks.yaml\n  - ./apps/-leading/ks.yaml\n"
+    ))
+    code, out = run(repo)
+    return code == 1 and "DNS label" in out, out
+
+
+@case
 def second_cluster_removal_isolated(repo):
-    """Positive: removing a consumer from one cluster leaves the other cluster's app valid."""
+    """Positive: removing one cluster's consumer passes --inventory-base while the shared base stays consumed."""
     write(repo, "kubernetes/apps/base/media2/shared/helmrelease.yaml", "# shared app\n")
     write(repo, "kubernetes/clusters/main/flux-instance/artifactgenerator.yaml", generator_for("main"))
     for cluster in ("main", "test"):
@@ -343,9 +382,30 @@ def second_cluster_removal_isolated(repo):
     code, out = run(repo)
     if code != 0:
         return False, out
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "shared app")
     shutil.rmtree(os.path.join(repo, "kubernetes/apps/test/media2"))
     code, out = run(repo)
-    return code == 0 and "main=1" in out, out
+    if code != 0 or "main=1" not in out:
+        return False, out
+    code, out = run(repo, "--inventory-base", "HEAD")
+    return code == 0 and "test/shared removed from this cluster" in out and "still consumed by other clusters" in out, out
+
+
+@case
+def base_remains_all_clusters_removed(repo):
+    """Negative: dropping every consumer while the base dir remains is still accidental pruning."""
+    write(repo, "kubernetes/apps/base/media2/shared/helmrelease.yaml", "# shared app\n")
+    write(repo, "kubernetes/clusters/main/flux-instance/artifactgenerator.yaml", generator_for("main"))
+    for cluster in ("main", "test"):
+        write(repo, f"kubernetes/apps/{cluster}/media2/kustomization.yaml", "---\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n  - ./apps/shared/ks.yaml\n")
+        write(repo, f"kubernetes/apps/{cluster}/media2/apps/shared/ks.yaml", app_ks("shared", ns="media2"))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "shared app")
+    for cluster in ("main", "test"):
+        shutil.rmtree(os.path.join(repo, f"kubernetes/apps/{cluster}/media2"))
+    code, out = run(repo, "--inventory-base", "HEAD")
+    return code == 1 and out.count("disappeared but its spec.path kubernetes/apps/base/media2/shared still exists") == 2, out
 
 
 def main():

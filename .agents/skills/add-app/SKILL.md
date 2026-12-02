@@ -12,7 +12,7 @@ This skill scaffolds a new application for this repository's Flux layout.
 - Base app manifests live in `kubernetes/apps/base/<namespace>/<app>/`
 - Cluster overlays live in `kubernetes/apps/<cluster>/<namespace>/apps/<app>/ks.yaml`
 - The per-cluster `ArtifactGenerator` (`kubernetes/clusters/<cluster>/flux-instance/artifactgenerator.yaml`) discovers every `kubernetes/apps/<cluster>/<namespace>/apps/<app>/` directory as artifact `{app}`; never edit it to add or remove an app
-- The directory name becomes the artifact name and must be lowercase DNS-1123 and at most 63 characters; artifact names must be unique across namespaces within a cluster
+- The directory name becomes the artifact name and must be a lowercase DNS label (alphanumerics and hyphens) of at most 63 characters; artifact names must be unique across namespaces within a cluster
 - Discovery pairs `apps/<app>/` with the base directory `kubernetes/apps/base/<namespace>/<app>/`; both must exist (validated by `scripts/artifact-generators.py`)
 - The Namespace and alerting rules come from `kubernetes/components/namespace`
 - Every app declares its own per-app `OCIRepository` in `ocirepository.yaml`; `app-template` apps point `spec.chartRef.name` at that per-app repo (named after the app)

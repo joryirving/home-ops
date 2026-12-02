@@ -8,8 +8,9 @@ discovery template relies on, so a broken layout can never merge:
 
   - each cluster declares exactly one canonical discovery ArtifactGenerator
     (per-app entries cannot silently reintroduce the stale-inventory hazard)
-  - every discovered apps/<app> directory names a valid artifact (Kubernetes
-    label-value rules the controller enforces with terminal errors), contains
+  - every discovered apps/<app> directory names a valid artifact (lowercase DNS
+    label, max 63 characters; the controller enforces stricter rules with
+    terminal errors), contains
     a ks.yaml consumed by the namespace kustomization, and pairs with the
     shared base directory kubernetes/apps/base/<namespace>/<app>
   - ExternalArtifact consumers inside apps/<app>/ read artifact {app} and
@@ -23,10 +24,12 @@ discovery template relies on, so a broken layout can never merge:
 
 --inventory-base <git-ref> compares Flux Kustomizations and kustomize resource
 entries against the branch merge base. A resource entry dropped while its
-target still exists fails (accidental pruning), and a Flux Kustomization that
-disappeared while its spec.path directory still exists also fails (stale-tree
-overwrite). A Kustomization whose spec.path directory is gone too is treated
-as an intentional decommission and reported as a note.
+target still exists fails (accidental pruning). A Flux Kustomization that
+disappeared while its spec.path directory still exists also fails
+(stale-tree overwrite), unless another cluster's surviving Kustomization
+still consumes that spec.path (single-cluster removal, reported as a note).
+A Kustomization whose spec.path directory is gone too is treated as an
+intentional decommission and reported as a note.
 
 Usage:
   python3 scripts/artifact-generators.py [--cluster C] [--inventory-base REF]
@@ -47,7 +50,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLUSTER_GLOB = "kubernetes/apps/*/"
 GENERATOR_GLOB = "kubernetes/clusters/*/flux-instance/artifactgenerator.yaml"
 # artifact name becomes the ExternalArtifact name and capture label values
-NAME_RE = re.compile(r"^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$")
+NAME_RE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
 NAME_63 = 63
 
 
@@ -171,9 +174,10 @@ def check_apps_dirs():
             ns, app = parts[3], parts[5]
             if not NAME_RE.match(app) or len(app) > NAME_63:
                 problems.append(
-                    f"{cluster}/{ns}/apps/{app}: directory name must be a lowercase DNS-1123 "
-                    "name of at most 63 characters (captures become the ExternalArtifact name "
-                    "and label values; the controller fails the whole generator otherwise)"
+                    f"{cluster}/{ns}/apps/{app}: directory name must be a lowercase DNS label "
+                    "(alphanumerics and hyphens) of at most 63 characters (captures become the "
+                    "ExternalArtifact name and label values; the controller fails the whole "
+                    "generator otherwise)"
                 )
                 continue
             names.setdefault(app, []).append(ns)
@@ -267,7 +271,7 @@ def kustomize_entries(text):
 
 
 def worktree_inventory():
-    ks, entries = set(), set()
+    ks, entries, paths = set(), set(), set()
     files = glob.glob(os.path.join(REPO, "kubernetes/apps/**", "*.yaml"), recursive=True)
     files = [p for p in files if "/apps/base/" not in p]
     files += glob.glob(os.path.join(REPO, "kubernetes/clusters/**", "*.yaml"), recursive=True)
@@ -278,9 +282,12 @@ def worktree_inventory():
             name = (d.get("metadata") or {}).get("name")
             if name:
                 ks.add((ks_cluster(rp), name))
+            p = (d.get("spec") or {}).get("path")
+            if p:
+                paths.add(norm(p.replace("${CLUSTER}", ks_cluster(rp))))
         for entry in kustomize_entries(text):
             entries.add((os.path.dirname(rp), entry))
-    return ks, entries
+    return ks, entries, paths
 
 
 def ref_inventory(ref):
@@ -314,11 +321,17 @@ def ks_target_present(cluster, spec_path):
 def check_inventory_base(base_ref):
     print(f"inventory vs {base_ref}:")
     base_ks, base_entries, base_paths = ref_inventory(base_ref)
-    wt_ks, wt_entries = worktree_inventory()
+    wt_ks, wt_entries, wt_paths = worktree_inventory()
     failed = False
     for cluster, name in sorted(base_ks - wt_ks):
         target = base_paths.get((cluster, name))
-        if ks_target_present(cluster, target):
+        nt = norm(target.replace("${CLUSTER}", cluster)) if target else None
+        if nt and nt in wt_paths:
+            print(
+                f"note: Flux Kustomization {cluster}/{name} removed from this cluster; "
+                f"{nt} is still consumed by other clusters"
+            )
+        elif ks_target_present(cluster, target):
             print(f"ERROR: Flux Kustomization {cluster}/{name} disappeared but its spec.path {norm(target)} still exists (accidental pruning or stale-tree overwrite)")
             failed = True
         else:
