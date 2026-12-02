@@ -321,3 +321,15 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs.*.result) }}
         run: echo "All jobs passed or skipped" && echo "$RESULTS"
+
+  # Transitional alias for the existing required status check; remove after switching rulesets to "Build Success".
+  legacy-status:
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    name: Image Pull - Success
+    needs: status
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Mirror Build Success
+        if: ${{ needs.status.result != 'success' }}
+        run: exit 1
