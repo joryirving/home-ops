@@ -10,8 +10,10 @@ This skill scaffolds a new application for this repository's Flux layout.
 ## Repository-specific assumptions
 
 - Base app manifests live in `kubernetes/apps/base/<namespace>/<app>/`
-- Cluster overlays live in `kubernetes/apps/<cluster>/<namespace>/`
-- Flux app manifests are named `kubernetes/apps/<cluster>/<namespace>/<app>.yaml`
+- Cluster overlays live in `kubernetes/apps/<cluster>/<namespace>/apps/<app>/ks.yaml`
+- The per-cluster `ArtifactGenerator` (`kubernetes/clusters/<cluster>/flux-instance/artifactgenerator.yaml`) discovers every `kubernetes/apps/<cluster>/<namespace>/apps/<app>/` directory as artifact `{app}`; never edit it to add or remove an app
+- The directory name becomes the artifact name and must be a lowercase DNS label (alphanumerics and hyphens) of at most 63 characters; artifact names must be unique across namespaces within a cluster
+- Discovery pairs `apps/<app>/` with the base directory `kubernetes/apps/base/<namespace>/<app>/`; both must exist (validated by `scripts/artifact-generators.py`)
 - The Namespace and alerting rules come from `kubernetes/components/namespace`
 - Every app declares its own per-app `OCIRepository` in `ocirepository.yaml`; `app-template` apps point `spec.chartRef.name` at that per-app repo (named after the app)
 - Secrets use `external-secrets` with the `onepassword` `ClusterSecretStore`
@@ -183,7 +185,7 @@ If the app needs templated secret data, mirror patterns from similar existing ap
 
 For each selected cluster, create:
 
-`kubernetes/apps/<cluster>/<namespace>/<app>.yaml`
+`kubernetes/apps/<cluster>/<namespace>/apps/<app>/ks.yaml`
 
 Template:
 
@@ -202,13 +204,13 @@ spec:
             APP: *app
     prune: true
     sourceRef:
-        kind: GitRepository
-        name: flux-system
+        kind: ExternalArtifact
+        name: <app>
         namespace: flux-system
     wait: false
 ```
 
-`CLUSTER` and the storage variables are injected by the cluster's `cluster-apps` Kustomization, so don't repeat them here. Only include `components` or `dependsOn` when the app needs them. Follow nearby overlay manifests in the same namespace for exact patterns.
+`sourceRef.name` must equal the `apps/` directory name: discovery renders one artifact per directory and `scripts/artifact-generators.py` fails a mismatch. Cluster-local config that varies per cluster lives in `apps/<app>/config/` with its own KS document reading the same artifact (see `apps/tuppr/`). `CLUSTER` and the storage variables are injected by the cluster's `cluster-apps` Kustomization, so don't repeat them here. Only include `components` or `dependsOn` when the app needs them. Follow nearby overlay manifests in the same namespace for exact patterns.
 
 ### Step 6: Update overlay kustomizations
 
@@ -220,10 +222,10 @@ Add:
 
 ```yaml
 resources:
-    - ./<app>.yaml
+    - ./apps/<app>/ks.yaml
 ```
 
-Keep the resource list alphabetized.
+Keep the resource list alphabetized. The directory itself is what creates the artifact, so removing an app means deleting `apps/<app>/` (plus the base directory when decommissioning everywhere): commenting out the entry while keeping the directory publishes an orphan artifact and fails validation.
 
 ### Step 7: Verify
 
@@ -234,9 +236,11 @@ Verify that:
 3. Every selected cluster overlay `kustomization.yaml` references the new app.
 4. The app has its own `ocirepository.yaml` (named after the app), it is listed in `kustomization.yaml`, and the HelmRelease's `spec.chartRef.name` matches it.
 5. No plain-text secrets were introduced.
+6. `python3 scripts/artifact-generators.py` passes (artifact name validity, base pairing, consumer/path consistency, no name collisions).
 
 ## Notes
 
+- One artifact can serve several apps: put multiple KS documents in one `apps/<artifact>/ks.yaml` and multiple app directories under `kubernetes/apps/base/<namespace>/<artifact>/` (see `apps/plex/` and `apps/exporters/`). The artifact name is the directory name, not the app name. `renovate` is the exception: native discovery cannot union two base directories into one artifact, so it keeps two artifacts (`renovate-operator`, `renovate-jobs`).
 - Every app gets its own `ocirepository.yaml` (named after the app), including `app-template` apps. There is no shared/injected `app-template` `OCIRepository`.
 - Never put the `OCIRepository` inline in `helmrelease.yaml`; it lives in its own `ocirepository.yaml`.
 - Prefer minimal scaffolding that matches existing apps in the same namespace.
