@@ -16,13 +16,14 @@ spec:
   values:
     defaultPodOptions:
       nodeSelector:
-        kubernetes.io/hostname: skirk
+        kubernetes.io/hostname: layla
+      resourceClaims:
+        - name: gpu
+          resourceClaimTemplateName: llama-intel-gpu
       securityContext:
-        fsGroup: 1000
-        fsGroupChangePolicy: OnRootMismatch
-        runAsGroup: 1000
-        runAsNonRoot: true
-        runAsUser: 1000
+        runAsUser: 0
+        runAsGroup: 0
+        runAsNonRoot: false
       tolerations:
         - key: llm-workload
           operator: Exists
@@ -32,23 +33,49 @@ spec:
         replicas: 1
         annotations:
           reloader.stakater.com/auto: "true"
+        initContainers:
+          fetch-model:
+            image:
+              repository: localai/localai
+              tag: master-gpu-vulkan@sha256:41172729fc6b5357296068e1fd2dceb935c3159091b93b3d9bba88f954d86d29
+            command:
+              - /bin/sh
+              - -c
+              - |
+                set -eu
+                cp /config/whisper.yaml /models/whisper.yaml
+                if [ ! -f /models/ggml-small.en.bin ]; then
+                  wget -q -O /models/ggml-small.en.bin.part \
+                    https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin
+                  mv /models/ggml-small.en.bin.part /models/ggml-small.en.bin
+                fi
+            securityContext:
+              runAsUser: 0
+              runAsGroup: 0
+              runAsNonRoot: false
+            resources:
+              requests:
+                cpu: 50m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
+            probes:
+              liveness:
+                enabled: false
+              readiness:
+                enabled: false
+              startup:
+                enabled: false
         containers:
           app:
             image:
-              repository: ghcr.io/speaches-ai/speaches
-              tag: 0.9.0-rc.3-cpu@sha256:2163775b6df5e451a71200e8f675fed68dbd8ab184fc604453d549e486f22fd2
-            env:
-              ENABLE_UI: "false"
-              HF_HUB_CACHE: /cache/huggingface/hub
-              PRELOAD_MODELS: '["Systran/faster-whisper-small.en"]'
-              STT_MODEL_TTL: "-1"
-              UVICORN_PORT: "8080"
-              WHISPER__COMPUTE_TYPE: int8
-              WHISPER__CPU_THREADS: "14"
-              WHISPER__INFERENCE_DEVICE: cpu
+              repository: localai/localai
+              tag: master-gpu-vulkan@sha256:41172729fc6b5357296068e1fd2dceb935c3159091b93b3d9bba88f954d86d29
             resources:
+              claims:
+                - name: gpu
               requests:
-                cpu: 500m
+                cpu: "1"
                 memory: 2Gi
               limits:
                 memory: 4Gi
@@ -57,7 +84,7 @@ spec:
                 enabled: true
                 custom: true
                 spec:
-                  httpGet: { path: /health, port: 8080 }
+                  httpGet: { path: /readyz, port: 8080 }
                   initialDelaySeconds: 30
                   periodSeconds: 30
                   failureThreshold: 6
@@ -65,10 +92,17 @@ spec:
                 enabled: true
                 custom: true
                 spec:
-                  httpGet: { path: /health, port: 8080 }
+                  httpGet: { path: /readyz, port: 8080 }
                   initialDelaySeconds: 15
                   periodSeconds: 10
                   failureThreshold: 6
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: { path: /readyz, port: 8080 }
+                  periodSeconds: 10
+                  failureThreshold: 180
     service:
       app:
         ports:
@@ -81,7 +115,18 @@ spec:
           - name: envoy-internal
             namespace: network
     persistence:
-      cache:
-        existingClaim: "{{ .Release.Name }}"
-        globalMounts:
-          - path: /cache
+      models:
+        existingClaim: whisper-models
+        advancedMounts:
+          whisper:
+            app:
+              - path: /models
+            fetch-model:
+              - path: /models
+      config:
+        type: configMap
+        name: whisper-model-config
+        advancedMounts:
+          whisper:
+            fetch-model:
+              - path: /config
