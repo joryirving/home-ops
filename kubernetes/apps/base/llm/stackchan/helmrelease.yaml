@@ -1,0 +1,122 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: stackchan
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: stackchan
+  interval: 15m
+  dependsOn: []
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 65534
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 65534
+        runAsNonRoot: true
+        runAsUser: 65534
+    controllers:
+      stackchan:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              repository: ghcr.io/joryirving/stackchan
+              tag: sandbox@sha256:46c83faa4cf363ce775e32198060645c0e82370ddc4e380aa2adbbe796a740c2
+            env:
+              TZ: America/Edmonton
+              # Chat backend: the OpenClaw gateway's OpenAI-compatible endpoint,
+              # routed into Miso's persistent voice session.
+              # Requires gateway.http.endpoints.chatCompletions.enabled: true.
+              OPENAI_API_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: openclaw
+                    key: OPENCLAW_GATEWAY_TOKEN
+              OPENAI_BASE_URL: http://openclaw.llm:18789/v1
+              OPENAI_MODEL: openclaw
+              OPENCLAW_SESSION_KEY: agent:main:miso-stackchan
+              REQUEST_PREFIX: "[channel:voice]"
+              # Whisper STT (speaches) and BlueTTS are internal unauthenticated
+              # OpenAI-compatible services.
+              STT_BASE_URL: http://whisper.llm:8080/v1
+              STT_API_KEY: "none"
+              STT_MODEL: Systran/faster-whisper-small.en
+              TTS_BASE_URL: http://bluetts.llm:8000/v1
+              TTS_API_KEY: "none"
+              TTS_MODEL: bluev3
+              TTS_VOICE: mia
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8000
+                  initialDelaySeconds: 30
+                  periodSeconds: 20
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8000
+                  initialDelaySeconds: 15
+                  periodSeconds: 10
+                  failureThreshold: 6
+            resources:
+              requests:
+                cpu: 100m
+                memory: 256Mi
+              limits:
+                memory: 1Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+              readOnlyRootFilesystem: true
+    persistence:
+      data:
+        type: persistentVolumeClaim
+        accessMode: ReadWriteOnce
+        size: 1Gi
+        advancedMounts:
+          stackchan:
+            app:
+              - path: /data
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          stackchan:
+            app:
+              - path: /tmp
+    route:
+      app:
+        hostnames: ["{{ .Release.Name }}.jory.dev"]
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+        rules:
+          # The firmware only uses the WebSocket endpoint; keep /healthz off the gateway.
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /ws
+            backendRefs:
+              - identifier: app
+                port: 8000
+    service:
+      app:
+        controller: stackchan
+        ports:
+          ws:
+            port: 8000
