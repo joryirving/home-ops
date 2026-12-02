@@ -36,9 +36,16 @@ jobs:
           max_depth: 2
 
       - name: List All Changed Terraform
-        run: echo ${{ steps.changed-terraform.outputs.changed_files }}
+        env:
+          CHANGED_FILES: ${{ steps.changed-terraform.outputs.changed_files }}
+        run: echo "$CHANGED_FILES"
 
   sync:
+    if: >-
+      ${{
+        needs.changed-terraform.outputs.changed-files != '[]' &&
+        (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+      }}
     name: Terraform Diff
     runs-on: [home-ops-runner-utility] #Backend is stored on NAS with no external ingress
     needs: ["changed-terraform"]
@@ -54,6 +61,8 @@ jobs:
         with:
           client-id: ${{ secrets.BOT_CLIENT_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
