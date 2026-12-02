@@ -7,9 +7,9 @@ Emits the action's evidence-provider JSON contract on stdout:
 Detects chart bumps (ocirepository.yaml tag changes) and container image bumps
 (helmrelease.yaml image tag changes) in the PR diff, injects the deployment's
 HelmRelease values, and fetches upstream GitHub release notes for the bumped
-version range via authenticated `gh api`. Complements konflate: konflate shows
-what changes in rendered manifests; this shows what changed upstream so the
-model can cross-reference release notes against the values this repo sets.
+version range via authenticated `gh api`. Shows what changed upstream and any
+Helm default-values drift so the reviewer can cross-reference release notes
+against the values this repo sets.
 
 Reads PR_NUMBER (and optionally GITHUB_REPOSITORY) from the environment, set
 by the action. Read-only, advisory, never a gate: on any failure or a
