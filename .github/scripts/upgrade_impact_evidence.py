@@ -70,11 +70,14 @@ def parse_bumps(diff_text):
             continue
         m = _URL_RE.match(line)
         if m:
-            # In OCIRepository manifests url: follows ref.tag, so the tag
-            # pair is usually recorded before the url line is seen.
-            for b in bumps:
-                if b["path"] == path and b["kind"] == "chart" and b["artifact"] is None:
+            # In both standalone OCIRepository manifests and inline HelmRelease
+            # spec.chart templates, url: follows ref.tag. Reclassify any
+            # immediately preceding artifact-less tag bump on this file as a chart bump.
+            for b in reversed(bumps):
+                if b["path"] == path and b["artifact"] is None:
+                    b["kind"] = "chart"
                     b["artifact"] = m.group(1)
+                    break
             continue
         m = _REPOSITORY_RE.match(line)
         if m:

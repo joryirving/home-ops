@@ -44,7 +44,7 @@ GitRepository flux-system (kubernetes/clusters/<cluster>)
     ↓ (kustomize.toolkit.fluxcd.io)
 Kustomization kubernetes/apps/<cluster>/<namespace>/<app>.yaml
     ↓ applies kubernetes/apps/base/<namespace>/<app>/
-OCIRepository (source.toolkit.fluxcd.io) ← HelmRelease spec.chartRef
+HelmRelease (inline spec.chart OCIRepository template → managed OCIRepository)
     ↓ (helm.toolkit.fluxcd.io)
 Kubernetes Resources (Deployment, Service, etc.)
 ```
