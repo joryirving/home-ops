@@ -5,10 +5,13 @@ kind: HelmRelease
 metadata:
   name: drm-exporter-amd
 spec:
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: drm-exporter-amd
-  interval: 15m
+    spec:
+      ref:
+        tag: 0.3.6
+      url: oci://ghcr.io/home-operations/charts/drm-exporter
+  interval: 1h
   dependsOn:
     - name: k8s-gpu-dra-driver
       namespace: kube-system

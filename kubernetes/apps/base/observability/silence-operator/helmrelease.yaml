@@ -5,10 +5,13 @@ kind: HelmRelease
 metadata:
   name: silence-operator
 spec:
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: silence-operator
-  interval: 15m
+    spec:
+      ref:
+        tag: 0.22.0
+      url: oci://gsoci.azurecr.io/charts/giantswarm/silence-operator
+  interval: 1h
   dependsOn: []
   values:
     alertmanagerAddress: http://kube-prometheus-stack-alertmanager:9093
