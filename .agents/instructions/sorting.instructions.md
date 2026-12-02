@@ -104,7 +104,7 @@ Unless a more specific rule applies, keys within any section should be ordered a
 
 **Before sorting, verify the chart is app-template based:**
 
-1. Check that the app's `ocirepository.yaml` has `url: oci://ghcr.io/bjw-s-labs/helm/app-template`.
+1. Check that the app's `helmrelease.yaml` has `spec.chart.spec.url: oci://ghcr.io/bjw-s-labs/helm/app-template`.
 2. If not app-template, do not apply these sorting rules
 
 **Decision tree for sorting HelmRelease fields:**

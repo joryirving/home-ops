@@ -10,8 +10,7 @@ AGENTS.md is the general repository guide. Use this skill for changes under kube
 ## Flux and Helm conventions
 
 - New application workloads should use a Flux HelmRelease, not a raw Deployment or StatefulSet. Existing config-only and operator-CR directories may intentionally use raw manifests; inspect the repository's documented exceptions before flagging them.
-- A HelmRelease uses spec.chartRef to point to an OCIRepository with a pinned ref.tag. Each app normally owns an adjacent ocirepository.yaml named after the app and includes it from its kustomization.yaml. Do not inline the OCIRepository in helmrelease.yaml or rely on an injected shared repository.
-- Known exceptions: cluster flux-instance HelmReleases may define their OCIRepository inline, and blackbox-exporter-vpn intentionally reuses blackbox-exporter's OCIRepository.
+- A HelmRelease uses an inline `spec.chart` (`kind: OCIRepository`) template with `spec.chart.spec.url` and a pinned `spec.chart.spec.ref.tag`. Standalone `ocirepository.yaml` files are reserved for non-HelmRelease consumers (such as `tofu-controller`).
 - HelmRelease and Flux Kustomization resources intentionally omit metadata.namespace. Namespace overlays set kustomize's namespace, and the replacements component supplies targetNamespace. Do not report the missing inline namespace as a defect.
 - Include spec.interval. Resource requests/limits are recommended for production workloads but are not a hard gate. Inline spec.values is the norm; use valuesFrom only when a ConfigMap or Secret is needed.
 

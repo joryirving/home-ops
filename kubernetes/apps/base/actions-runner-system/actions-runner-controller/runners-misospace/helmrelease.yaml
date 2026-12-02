@@ -5,10 +5,13 @@ kind: HelmRelease
 metadata:
   name: &name misospace-runner-${CLUSTER}
 spec:
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: gha-runner-scale-set-misospace
-  interval: 15m
+    spec:
+      ref:
+        tag: 0.15.1
+      url: oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set
+  interval: 1h
   dependsOn: []
   values:
     containerMode:
