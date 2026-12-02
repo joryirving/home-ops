@@ -88,7 +88,6 @@ jobs:
         id: analyze
         uses: misospace/pr-reviewer-action@c6d9bf6a6e2a3946c57cb726fdf0ed4d2889df6e # v3.11.1
         env:
-          KONFLATE_MCP_URL: https://konflate.jory.dev/mcp
           PR_REVIEWER_GATE_HEAD_SHA: ${{ steps.prctx.outputs.head_sha }}
         with:
           ai-anthropic-effort-support: "true"
@@ -113,7 +112,7 @@ jobs:
           ci-timeout-sec: "600"
           claim-falsification: "true"
           deep-review: auto # selective, advisory specialists; not every Renovate patch needs adversarial review
-          evidence-providers-file: .github/konflate-evidence-providers.json
+          evidence-providers-file: .github/evidence-providers.json
           fallback-model-context-tokens: ${{ vars.FALLBACK_CONTEXT_TOKENS }}
           force-review: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
           github-token: ${{ steps.app-token.outputs.token }}
@@ -127,5 +126,4 @@ jobs:
           smart-model-context-tokens: ${{ vars.SMART_CONTEXT_TOKENS }}
           standards-file-candidates: "AGENTS.md"
           tool-allowed-gh-api-repos: "*"
-          tool-mcp-servers: "konflate=https://konflate.jory.dev/mcp"
           upstream-link-mode: togithub # clickable upstream evidence without GitHub cross-repo mentions

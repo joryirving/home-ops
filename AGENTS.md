@@ -57,7 +57,7 @@ home-ops/
 | IaC        | tofu-controller (utility)    | Runs the OpenTofu in `terraform/` on k8s                                          |
 | Charts     | app-template (bjw-s)         | Common Helm chart used by most apps                                               |
 | Sources    | OCIRepository                | Flux source for OCI Helm charts (preferred)                                       |
-| Reviews    | konflate                     | Rendered-diff evidence provider for PR reviews                                    |
+| Validation | flate                        | Offline Flux/Helm manifest validation in CI and local development                 |
 
 ## GitOps Flow
 
