@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app renovate-operator-jobs
+spec:
+  dependsOn:
+    - name: renovate-operator
+  interval: 1h
+  path: ./kubernetes/apps/base/renovate/renovate-jobs
+  wait: false
+  prune: true
+  sourceRef:
+    kind: ExternalArtifact
+    name: renovate-jobs
+    namespace: flux-system

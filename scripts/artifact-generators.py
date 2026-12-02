@@ -1,43 +1,35 @@
 #!/usr/bin/env python3
-"""Validate and generate per-cluster ArtifactGenerator inventories.
+"""Validate the directory-discovered ArtifactGenerator architecture.
 
-Consumers define the inventory: every Flux Kustomization under
-kubernetes/apps/<cluster>/ makes its resolved spec.path's app directory an
-artifact member, whether the overlay currently reads the GitRepository or the
-ExternalArtifact. Base directories kubernetes/apps/base/<ns>/<app> define
-artifacts; a cluster-local ${CLUSTER} config directory (cilium networking,
-tuppr upgrades, multus networks, tofu terraforms) joins the artifact named by
-its single dependsOn, so config and app keep one source and Flux revision
-ordering. Each cluster's ArtifactGenerator must declare exactly those
-artifacts — never the whole base tree — so a cluster never publishes
-artifacts it does not deploy. The generator spec is derived state: edit
-overlays, then regenerate; CI fails on any drift.
+Artifacts come from source-watcher pathPattern discovery over
+kubernetes/<cluster>/apps/{namespace}/apps/{app} consumer directories; there is
+no committed inventory to regenerate. This validator keeps the invariant the
+discovery template relies on, so a broken layout can never merge:
 
-Deliberately Git-backed (never artifact inventory members): the flux-operator
-bootstrap overlay (it manages FluxInstance and source-watcher itself;
-flux-instance, cluster-apps and the root flux-system Kustomization live
-outside kubernetes/apps/base/ anyway), and external sources (e.g.
-GitRepository/fenrir CRDs).
+  - each cluster declares exactly one canonical discovery ArtifactGenerator
+    (per-app entries cannot silently reintroduce the stale-inventory hazard)
+  - every discovered apps/<app> directory names a valid artifact (Kubernetes
+    label-value rules the controller enforces with terminal errors), contains
+    a ks.yaml consumed by the namespace kustomization, and pairs with the
+    shared base directory kubernetes/apps/base/<namespace>/<app>
+  - ExternalArtifact consumers inside apps/<app>/ read artifact {app} and
+    their spec.path resolves inside the artifact layout (base app, cluster
+    apps tree, or shared components); Git Kustomizations live outside apps/
+  - artifact names (directory basenames) are unique per cluster: two apps
+    directories with the same name in different namespaces collide in the
+    same ArtifactGenerator
+  - dormant (commented-out) apps must not leave apps/ directories behind:
+    every apps/<app> directory must be actively listed
 
-Every artifact copies shared kubernetes/components/** because child Flux
-Kustomizations mount them via relative paths inside the artifact; a
-shared-component change therefore invalidates that cluster's artifacts at
-once — accepted cost of the shared tree.
-
-Checks (default):
-  - inventory equality per cluster (missing/extra artifacts, wrong copy source)
-  - every artifact copies shared kubernetes/components/** (child Kustomizations
-    mount them relative to spec.path inside the artifact)
-  - static artifact entries only: pathPattern enumerates the whole matched
-    subtree and cannot express per-cluster segregation
-  - EA consumers resolve through copy destinations to the right artifact
-  - base-directory basenames unique across namespaces
-  - --inventory-base REF: accidental pruning detection (dropped resource
-    entries / disappeared Kustomizations whose spec.path still exists fail;
-    complete decommissions pass as notes)
+--inventory-base <git-ref> compares Flux Kustomizations and kustomize resource
+entries against the branch merge base. A resource entry dropped while its
+target still exists fails (accidental pruning), and a Flux Kustomization that
+disappeared while its spec.path directory still exists also fails (stale-tree
+overwrite). A Kustomization whose spec.path directory is gone too is treated
+as an intentional decommission and reported as a note.
 
 Usage:
-  python3 scripts/artifact-generators.py [--cluster C] [--inventory-base REF] [--generate]
+  python3 scripts/artifact-generators.py [--cluster C] [--inventory-base REF]
 """
 
 from __future__ import annotations
@@ -45,33 +37,18 @@ from __future__ import annotations
 import argparse
 import glob
 import os
+import re
 import subprocess
 import sys
 
 import yaml
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BASE_HEAD = "kubernetes/apps/base/"
-COMPONENTS = "kubernetes/components/"
+CLUSTER_GLOB = "kubernetes/apps/*/"
 GENERATOR_GLOB = "kubernetes/clusters/*/flux-instance/artifactgenerator.yaml"
-
-HEADER = """---
-# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/source.extensions.fluxcd.io/artifactgenerator_v1beta1.json
-# Derived from the cluster's consumer Kustomizations by scripts/artifact-generators.py --generate.
-# Do not edit by hand: CI regenerates and fails on drift. Only apps deployed by this
-# cluster are listed; kubernetes/base flux-system overlays stay on the GitRepository.
-apiVersion: source.extensions.fluxcd.io/v1beta1
-kind: ArtifactGenerator
-metadata:
-  name: apps
-spec:
-  sources:
-    - alias: repo
-      kind: GitRepository
-      name: flux-system
-      namespace: flux-system
-  artifacts:
-"""
+# artifact name becomes the ExternalArtifact name and capture label values
+NAME_RE = re.compile(r"^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$")
+NAME_63 = 63
 
 
 def load_docs(path):
@@ -92,285 +69,164 @@ def rel(path):
     return os.path.relpath(path, REPO)
 
 
-def strip_alias(path):
-    for alias in ("@repo/", "@artifact/"):
-        if path.startswith(alias):
-            return path[len(alias):]
-    return path
-
-
-def base_dirs():
-    out = []
-    for d in sorted(glob.glob(os.path.join(REPO, "kubernetes/apps/base/*/*/"))):
-        relp = rel(d.rstrip("/"))
-        out.append((relp.split(os.sep)[3], relp.split(os.sep)[4], relp))
-    return out
-
-
-def cluster_dirs():
+def clusters():
     return sorted(
         rel(d).split(os.sep)[2]
-        for d in glob.glob(os.path.join(REPO, "kubernetes/clusters/*/"))
+        for d in glob.glob(os.path.join(REPO, CLUSTER_GLOB))
+        if rel(d).split(os.sep)[2] != "base"
     )
 
 
-class Generator:
-    """A static-inventory ArtifactGenerator (pathPattern is rejected)."""
-
-    def __init__(self, cluster, doc):
-        self.cluster = cluster
-        self.name = doc["metadata"]["name"]
-        self.doc = doc
-        self.pattern = doc["spec"].get("pathPattern")
-        self.artifacts = doc["spec"].get("artifacts") or []
-
-    def entries(self):
-        """{artifact_name: {copy origin repo paths}}."""
-        out = {}
-        for art in self.artifacts:
-            name = art.get("name", "")
-            if "{" in name or "}" in name:
-                continue
-            out.setdefault(name, set()).update(
-                strip_alias(rule["from"][:-3])
-                for rule in art.get("copy") or []
-                if str(rule.get("from", "")).endswith("/**")
-            )
-        return out
-
-    def missing_components(self):
-        """Artifact entries lacking the shared kubernetes/components copy."""
-        out = []
-        for art in self.artifacts:
-            name = art.get("name", "")
-            if "{" in name or "}" in name:
-                continue
-            if not any(
-                strip_alias(str(rule.get("from", ""))) == COMPONENTS + "**"
-                and strip_alias(str(rule.get("to", "")).rstrip("/")) == COMPONENTS.rstrip("/")
-                for rule in art.get("copy") or []
-            ):
-                out.append(name)
-        return out
-
-    def dest_map(self):
-        """[(artifact, dest_prefix, origin_prefix)] from copy rules."""
-        for art in self.artifacts:
-            name = art.get("name", "")
-            for rule in art.get("copy") or []:
-                src, to = str(rule.get("from", "")), str(rule.get("to", ""))
-                if src.endswith("/**") and to:
-                    yield name, strip_alias(to.rstrip("/")), strip_alias(src[:-3])
-
-    def match(self, spec_path):
-        """(artifact, repo_path) whose destination covers spec.path; longest wins."""
-        best = None
-        for name, dest, origin in self.dest_map():
-            if spec_path == dest or spec_path.startswith(dest + "/"):
-                if best is None or len(dest) > best[0]:
-                    best = (len(dest), name, origin + spec_path[len(dest):])
-        return (best[1], best[2]) if best else (None, None)
+def ks_docs(text):
+    for d in yaml.safe_load_all(text):
+        if isinstance(d, dict) and d.get("kind") == "Kustomization" and str(
+            d.get("apiVersion", "")
+        ).startswith("kustomize.toolkit.fluxcd.io/"):
+            yield d
 
 
-def load_generators():
-    gens = []
+def canonical_generator(cluster):
+    return {
+        "sources": [
+            {"alias": "repo", "kind": "GitRepository", "name": "flux-system", "namespace": "flux-system"}
+        ],
+        "pathPattern": f"@repo/kubernetes/apps/{cluster}/" + "{namespace}/apps/{app}",
+        "artifacts": [
+            {
+                "name": "{app}",
+                "originRevision": "@repo",
+                "copy": [
+                    {
+                        "from": f"@repo/kubernetes/apps/{cluster}/" + "{namespace}/apps/{app}/**",
+                        "to": f"@artifact/kubernetes/apps/{cluster}/" + "{namespace}/apps/{app}/",
+                    },
+                    {
+                        "from": "@repo/kubernetes/apps/base/{namespace}/{app}/**",
+                        "to": "@artifact/kubernetes/apps/base/{namespace}/{app}/",
+                        "optional": True,
+                    },
+                    {"from": "@repo/kubernetes/components/**", "to": "@artifact/kubernetes/components/"},
+                ],
+            }
+        ],
+    }
+
+
+def check_generators():
+    problems = []
+    seen = {}
     for f in glob.glob(os.path.join(REPO, GENERATOR_GLOB)):
         cluster = rel(f).split(os.sep)[2]
         for doc in load_docs(f):
-            if doc.get("kind") == "ArtifactGenerator":
-                gens.append(Generator(cluster, doc))
-    return gens
-
-
-def iter_overlays():
-    for f in sorted(glob.glob(os.path.join(REPO, "kubernetes/apps/*/**/*.yaml"), recursive=True)):
-        rp = rel(f)
-        cluster = rp.split(os.sep)[2]
-        if cluster in ("base", "flux-system") or os.path.basename(f) == "kustomization.yaml":
-            continue
-        yield cluster, f
-
-
-def resolve_base_dir(path):
-    """Nearest level-2 base ancestor of a repo path, or None."""
-    if not path.startswith(BASE_HEAD):
-        return None
-    p = path
-    while p and p != BASE_HEAD.rstrip("/"):
-        if p.count("/") == 4:
-            return p
-        p = p.rsplit("/", 1)[0]
-    return None
-
-
-def resolve_cluster_dir(cluster, path):
-    """Nearest kubernetes/apps/<cluster>/<ns>/<dir> ancestor of a repo path, or None."""
-    head = f"kubernetes/apps/{cluster}/"
-    if not path.startswith(head):
-        return None
-    p = path
-    while p and p != head.rstrip("/"):
-        if p.count("/") == 4:
-            return p
-        p = p.rsplit("/", 1)[0]
-    return None
-
-
-# Bootstrap recovery surface: flux-operator manages FluxInstance and therefore
-# source-watcher itself, so it must keep reading Git. The root flux-system,
-# cluster-apps and flux-instance Kustomizations live outside kubernetes/apps/
-# base directories and are Git-backed by construction.
-GIT_RECOVERY = {"kubernetes/apps/base/flux-system/flux-operator"}
-
-
-def ks_spec_docs(path):
-    for doc in load_docs(path):
-        if not isinstance(doc, dict) or doc.get("kind") != "Kustomization":
-            continue
-        if not str(doc.get("apiVersion", "")).startswith("kustomize.toolkit.fluxcd.io/"):
-            continue
-        yield doc
-
-
-def consumer_inventory():
-    """({cluster: {artifact: {origins}}}, problems) from consumer overlays.
-
-    Source kind is irrelevant: migrating a consumer is a sourceRef flip that
-    must not change the derived inventory. Cluster-local ${CLUSTER} config
-    directories join the artifact their single dependsOn resolves to.
-    """
-    dirs = {d for _ns, _app, d in base_dirs()}
-    inv, ks_art, local, problems = {}, {}, {}, []
-    for cluster, f in iter_overlays():
-        for doc in ks_spec_docs(f):
-            spec = doc.get("spec") or {}
-            src = spec.get("sourceRef") or {}
-            if src.get("kind") not in ("ExternalArtifact", "GitRepository"):
+            if doc.get("kind") != "ArtifactGenerator":
                 continue
-            if src.get("kind") == "GitRepository" and src.get("name") != "flux-system":
-                continue
-            path = norm(spec.get("path", "")).replace("${CLUSTER}", cluster)
-            name = (doc.get("metadata") or {}).get("name") or rel(f)
-            base = resolve_base_dir(path)
-            if base is not None and base in dirs:
-                if base in GIT_RECOVERY:
-                    continue
-                app = base.split("/")[4]
-                inv.setdefault(cluster, {}).setdefault(app, set()).add(base)
-                ks_art.setdefault(cluster, {})[name] = app
-                continue
-            cdir = resolve_cluster_dir(cluster, path)
-            if cdir is not None:
-                deps = [d.get("name") for d in spec.get("dependsOn") or []]
-                local.setdefault(cluster, []).append((name, path, cdir, deps))
-    for cluster, items in local.items():
-        for name, path, cdir, deps in items:
-            arts = {ks_art.get(cluster, {}).get(d) for d in deps}
-            if len(arts) != 1 or None in arts:
-                problems.append(
-                    f"{cluster}/{name}: spec.path {path} is cluster-local configuration but its "
-                    f"dependsOn {deps} must name exactly one artifact-backed Kustomization"
-                )
-                continue
-            artifact = arts.pop()
-            member = cdir if os.path.isdir(os.path.join(REPO, cdir)) else None
-            if member is None:
-                problems.append(f"{cluster}/{name}: spec.path {path} resolves to missing directory {cdir}")
-                continue
-            inv.setdefault(cluster, {}).setdefault(artifact, set()).add(member)
-            ks_art.setdefault(cluster, {})[name] = artifact
-    return inv, problems
-
-
-def render_generator(cluster, inventory):
-    lines = [HEADER]
-    for app in sorted(inventory):
-        lines.append(f"    - name: {app}\n")
-        lines.append('      originRevision: "@repo"\n')
-        lines.append("      copy:\n")
-        for base in sorted(inventory[app]):
-            lines.append(f'        - from: "@repo/{base}/**"\n')
-            lines.append(f'          to: "@artifact/{base}/"\n')
-        lines.append(f'        - from: "@repo/{COMPONENTS}**"\n')
-        lines.append(f'          to: "@artifact/{COMPONENTS}"\n')
-    return "".join(lines)
-
-
-def check_generators(gens, consumers):
-    problems = []
-    for cluster in sorted({g.cluster for g in gens} | set(consumers)):
-        cluster_gens = [g for g in gens if g.cluster == cluster]
-        if not cluster_gens and consumers.get(cluster):
-            problems.append(f"{cluster}: consumers require artifacts but no ArtifactGenerator exists")
-            continue
-        committed = {}
-        for gen in cluster_gens:
-            if gen.pattern:
-                problems.append(
-                    f"{cluster}/{gen.name}: spec.pathPattern enumerates the whole matched subtree and "
-                    "generates artifacts this cluster may not consume; replace with the derived static inventory"
-                )
-                continue
-            for name, origins in gen.entries().items():
-                if name in committed:
-                    problems.append(f"{cluster}: artifact {name!r} produced by multiple generators")
-                committed[name] = origins
-            for name in gen.missing_components():
-                problems.append(
-                    f"{cluster}: artifact {name!r} omits the shared {COMPONENTS}** copy "
-                    "required by child Kustomizations mounting components relative to spec.path"
-                )
-        derived = consumers.get(cluster, {})
-        for name in sorted(set(committed) - set(derived)):
-            problems.append(f"{cluster}: artifact {name!r} is generated but no consumer overlay under kubernetes/apps/{cluster}/ deploys it (cluster segregation violation)")
-        for name in sorted(set(derived) - set(committed)):
-            problems.append(f"{cluster}: consumer deploys {sorted(derived[name])} but generator declares no artifact {name!r}")
-        for name in sorted(set(committed) & set(derived)):
-            want = set(derived[name])
-            got = {o for o in committed[name] if o.startswith("kubernetes/apps/")}
+            if cluster in seen:
+                problems.append(f"{cluster}: multiple ArtifactGenerators are not supported by the discovery architecture")
+            seen[cluster] = True
+            want = canonical_generator(cluster)
+            got = {k: (doc.get("spec") or {}).get(k) for k in want}
             if got != want:
-                problems.append(f"{cluster}: artifact {name!r} copies {sorted(got)}, expected {sorted(want)}")
+                problems.append(
+                    f"{cluster}: ArtifactGenerator must be the canonical discovery template "
+                    f"(pathPattern + {cluster} apps tree + base + components copies); "
+                    "static per-app entries would reintroduce the stale-inventory hazard"
+                )
+    for cluster in clusters():
+        if cluster not in seen:
+            problems.append(f"{cluster}: no ArtifactGenerator found for consumer discovery")
     return problems
 
 
-def check_mappings(gens):
-    """EA consumers must resolve through copy destinations to the right artifact."""
-    problems = []
-    by_cluster = {}
-    for g in gens:
-        by_cluster.setdefault(g.cluster, []).append(g)
-    for cluster, f in iter_overlays():
-        for doc in ks_spec_docs(f):
-            meta = doc.get("metadata") or {}
-            name = meta.get("name") or rel(f)
-            spec = doc.get("spec") or {}
-            src = spec.get("sourceRef") or {}
-            path = norm(spec.get("path", "")).replace("${CLUSTER}", cluster)
-            if src.get("kind") != "ExternalArtifact":
+def active_listed_files(cluster_ns_dir):
+    """Files transitively referenced by active kustomize resource entries."""
+    out = set()
+
+    def walk(d):
+        k = os.path.join(d, "kustomization.yaml")
+        if not os.path.isfile(k):
+            return
+        for ln in open(k):
+            s = ln.strip()
+            if s.startswith("#"):
                 continue
-            computed = {}
-            for g in by_cluster.get(cluster, []):
-                art, repo_path = g.match(path)
-                if art:
-                    computed[art] = repo_path
-            art = src.get("name")
-            if not computed:
-                problems.append(f"{cluster}/{name}: spec.path {path} is not inside any artifact copy destination")
-            elif art not in computed:
-                problems.append(f"{cluster}/{name}: artifact {art!r} does not match computed {sorted(computed)}")
-            elif not os.path.isdir(os.path.join(REPO, computed[art])):
-                problems.append(f"{cluster}/{name}: spec.path {path} maps to missing repo directory {computed[art]}")
+            m = re.match(r"^- (\S+)$", s)
+            if not m:
+                continue
+            full = os.path.normpath(os.path.join(REPO, d, m.group(1)))
+            if os.path.isdir(full):
+                walk(full)
+            elif full.endswith(".yaml"):
+                out.add(full)
+
+    walk(cluster_ns_dir)
+    return out
+
+
+def check_apps_dirs():
+    problems = []
+    for cluster in clusters():
+        names = {}
+        for appsdir in sorted(glob.glob(os.path.join(REPO, f"kubernetes/apps/{cluster}/*/apps/*"))):
+            parts = rel(appsdir).split(os.sep)
+            ns, app = parts[3], parts[5]
+            if not NAME_RE.match(app) or len(app) > NAME_63:
+                problems.append(
+                    f"{cluster}/{ns}/apps/{app}: directory name must be a lowercase DNS-1123 "
+                    "name of at most 63 characters (captures become the ExternalArtifact name "
+                    "and label values; the controller fails the whole generator otherwise)"
+                )
+                continue
+            names.setdefault(app, []).append(ns)
+            if not os.path.isdir(os.path.join(REPO, f"kubernetes/apps/base/{ns}/{app}")):
+                problems.append(
+                    f"{cluster}/{ns}/apps/{app}: no shared base directory kubernetes/apps/base/{ns}/{app} "
+                    "(the optional base copy would silently publish an artifact without manifests)"
+                )
+            if not os.path.isfile(os.path.join(appsdir, "ks.yaml")):
+                problems.append(f"{cluster}/{ns}/apps/{app}: missing ks.yaml consumer")
+            listed = any(
+                rel(p) == f"kubernetes/apps/{cluster}/{ns}/apps/{app}/ks.yaml"
+                for p in active_listed_files(f"kubernetes/apps/{cluster}/{ns}")
+            )
+            if os.path.isfile(os.path.join(appsdir, "ks.yaml")) and not listed:
+                problems.append(
+                    f"{cluster}/{ns}/apps/{app}: ks.yaml is not listed in the namespace kustomization; "
+                    "a dormant app must not leave a discovered artifact behind (remove the directory)"
+                )
+        for app, nss in sorted(names.items()):
+            if len(nss) > 1:
+                problems.append(f"{cluster}: artifact name {app!r} discovered in multiple namespaces {nss}")
     return problems
 
 
-def check_base_uniqueness():
+def check_consumers():
+    """KS documents inside apps/<app>/ must match the discovered artifact."""
     problems = []
-    seen = {}
-    for namespace, app, relp in base_dirs():
-        seen.setdefault(app, []).append(relp)
-    for app, paths in sorted(seen.items()):
-        if len(paths) > 1:
-            problems.append(f"artifact name {app!r} ambiguous across {paths}")
+    for cluster in clusters():
+        for f in sorted(glob.glob(os.path.join(REPO, f"kubernetes/apps/{cluster}/*/apps/*/*.yaml"), recursive=True)):
+            parts = rel(f).split(os.sep)
+            ns, app = parts[3], parts[5]
+            for doc in ks_docs(open(f).read()):
+                name = (doc.get("metadata") or {}).get("name") or rel(f)
+                spec = doc.get("spec") or {}
+                src = spec.get("sourceRef") or {}
+                path = norm(spec.get("path", "")).replace("${CLUSTER}", cluster)
+                if src.get("kind") != "ExternalArtifact":
+                    problems.append(
+                        f"{cluster}/{name}: Kustomization inside apps/{app}/ must read the "
+                        f"ExternalArtifact {app!r}; Git-backed Kustomizations live outside apps/"
+                    )
+                    continue
+                if src.get("name") != app:
+                    problems.append(f"{cluster}/{name}: reads artifact {src.get('name')!r} but lives in apps/{app}/")
+                allowed = (
+                    f"kubernetes/apps/base/{ns}/{app}",
+                    f"kubernetes/apps/{cluster}/{ns}/apps/{app}",
+                )
+                if not (path in allowed or any(path.startswith(a + "/") for a in allowed)):
+                    problems.append(f"{cluster}/{name}: spec.path {path} is outside the {app} artifact layout")
+                elif not os.path.isdir(os.path.join(REPO, path)):
+                    problems.append(f"{cluster}/{name}: spec.path {path} does not exist in the repo")
     return problems
 
 
@@ -488,34 +344,21 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cluster", action="append", help="limit checks to cluster(s)")
     ap.add_argument("--inventory-base", metavar="REF", help="fail on accidental pruning versus REF's merge-base")
-    ap.add_argument("--generate", action="store_true", help="rewrite generator files from the derived inventory and exit")
     args = ap.parse_args()
 
-    consumers, attribution = consumer_inventory()
+    problems = check_generators()
     if args.cluster:
-        consumers = {c: v for c, v in consumers.items() if c in args.cluster}
-    for p in attribution:
-        print(f"ERROR: {p}")
-    if attribution:
-        return 1  # ambiguous membership: refuse to validate or generate on a partial inventory
+        problems = [p for p in problems if p.split("/")[0].split(":")[0] in args.cluster]
+    if not args.cluster:
+        problems += check_apps_dirs() + check_consumers()
 
-    if args.generate:
-        for cluster, inventory in sorted(consumers.items()):
-            path = os.path.join(REPO, GENERATOR_GLOB.replace("*", cluster))
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w") as fh:
-                fh.write(render_generator(cluster, inventory))
-            print(f"wrote {rel(path)}: {len(inventory)} artifacts")
-        return 0
-
-    problems = check_base_uniqueness()
-    gens = [g for g in load_generators() if not args.cluster or g.cluster in args.cluster]
-    problems += check_generators(gens, consumers)
-    problems += check_mappings(gens)
     for p in problems:
         print(f"ERROR: {p}")
-    counts = " ".join(f"{c}={len(consumers.get(c, {}))}" for c in sorted(set(consumers) | {g.cluster for g in gens}))
-    print(f"inventory: {counts}")
+    counts = []
+    for cluster in clusters():
+        apps = glob.glob(os.path.join(REPO, f"kubernetes/apps/{cluster}/*/apps/*"))
+        counts.append(f"{cluster}={len(apps)}")
+    print(f"discovered artifacts: {' '.join(counts)}")
 
     rc = 1 if problems else 0
     if args.inventory_base:

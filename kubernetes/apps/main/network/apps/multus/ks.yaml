@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: multus
+spec:
+  interval: 1h
+  path: ./kubernetes/apps/base/network/multus
+  wait: true
+  prune: true
+  sourceRef:
+    kind: ExternalArtifact
+    name: multus
+    namespace: flux-system
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: multus-networks
+spec:
+  dependsOn:
+    - name: multus
+  interval: 1h
+  path: ./kubernetes/apps/main/network/apps/multus/config
+  wait: true
+  prune: true
+  sourceRef:
+    kind: ExternalArtifact
+    name: multus
+    namespace: flux-system

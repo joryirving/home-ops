@@ -65,7 +65,7 @@ home-ops/
 Git push → Flux source sync → Kustomization → HelmRelease → k8s resources
 ```
 
-Flux starts from `kubernetes/apps/<cluster>/` overlays. App manifests live in `kubernetes/apps/base/<namespace>/<app>/`; each cluster overlay is a Flux `Kustomization` at `kubernetes/apps/<cluster>/<namespace>/<app>.yaml` pointing to that base directory. Namespace is declared once per namespace in `kubernetes/apps/<cluster>/<namespace>/kustomization.yaml`; `kubernetes/components/replacements/ks.yaml` copies it to each overlay's `spec.targetNamespace`. A change under `kubernetes/apps/base/` can affect every cluster that includes the app.
+Flux starts from `kubernetes/apps/<cluster>/` overlays. App manifests live in `kubernetes/apps/base/<namespace>/<app>/`; each cluster overlay is a Flux `Kustomization` at `kubernetes/apps/<cluster>/<namespace>/apps/<app>/ks.yaml` reading the `ExternalArtifact` that the cluster's `ArtifactGenerator` (`kubernetes/clusters/<cluster>/flux-instance/artifactgenerator.yaml`) discovers from that same `apps/<app>/` directory and fills with the base app, the overlay tree and shared components. Adding or deleting an `apps/<app>/` directory adds or garbage-collects the artifact with no generator edits; optional cluster-local config lives in `apps/<app>/config/`. Namespace is declared once per namespace in `kubernetes/apps/<cluster>/<namespace>/kustomization.yaml`; `kubernetes/components/replacements/ks.yaml` copies it to each overlay's `spec.targetNamespace`. A change under `kubernetes/apps/base/` can affect every cluster that includes the app.
 
 ## Conventions
 
@@ -82,7 +82,7 @@ Flux starts from `kubernetes/apps/<cluster>/` overlays. App manifests live in `k
 
 ## Common Operations
 
-- **Add app**: Create base manifests in `kubernetes/apps/base/<namespace>/<app>/`, then cluster overlay `Kustomization` files for the requested clusters
+- **Add app**: Create base manifests in `kubernetes/apps/base/<namespace>/<app>/`, then an `apps/<app>/ks.yaml` overlay (discovered automatically as an artifact) in each requested cluster
 - **Update app**: Merge renovate PR or manually edit and push
 - **Flux webhook**: Every push to this repo is webhooked into Flux and reconciles automatically. Do not run force reconciles (`task kubernetes:reconcile`, `flux reconcile`) after pushing — just wait for the webhook.
 - **Troubleshoot**: Check `flux get all -n <namespace>`, `kubectl get events --sort-by=.lastTimestamp`
