@@ -43,14 +43,18 @@ jobs:
           echo "tag=ghcr.io/${{ github.repository_owner }}/manifests/terraform:$(git rev-parse --short HEAD)" >> "${GITHUB_OUTPUT}"
 
       - name: Publish OCI Artifact
+        env:
+          TAG: ${{ steps.generate-tag.outputs.tag }}
         run: |
-          flux push artifact oci://${{ steps.generate-tag.outputs.tag }} \
+          flux push artifact "oci://${TAG}" \
               --path="./terraform" \
               --source="$(git config --get remote.origin.url)" \
               --revision="$(git branch --show-current)/$(git rev-parse HEAD)"
 
       - name: Tag OCI Artifact
+        env:
+          TAG: ${{ steps.generate-tag.outputs.tag }}
         run: |
           flux tag artifact \
-              oci://${{ steps.generate-tag.outputs.tag }} \
+              "oci://${TAG}" \
               --tag main

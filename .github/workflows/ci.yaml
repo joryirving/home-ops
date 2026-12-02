@@ -1,0 +1,323 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: CI
+
+"on":
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  filter:
+    name: Filter
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      artifacts: ${{ github.event_name != 'pull_request' || steps.artifacts.outputs.changed_files != '[]' }}
+      kubernetes: ${{ github.event_name != 'pull_request' || steps.kubernetes.outputs.changed_files != '[]' }}
+      model-catalogs: ${{ github.event_name != 'pull_request' || steps.model-catalogs.outputs.changed_files != '[]' }}
+      talos: ${{ github.event_name != 'pull_request' || steps.talos.outputs.changed_files != '[]' }}
+    steps:
+      - name: Check Kubernetes Changes
+        if: ${{ github.event_name == 'pull_request' }}
+        id: kubernetes
+        uses: bjw-s-labs/action-changed-files@147be9638332cf68fd60714a610509d7a9360d60 # v0.7.0
+        with:
+          patterns: |
+            kubernetes/**/*
+            bootstrap/**/*
+            .github/flate/**/*
+            .mise.toml
+            .github/workflows/ci.yaml
+
+      - name: Check Artifact Generator Changes
+        if: ${{ github.event_name == 'pull_request' }}
+        id: artifacts
+        uses: bjw-s-labs/action-changed-files@147be9638332cf68fd60714a610509d7a9360d60 # v0.7.0
+        with:
+          patterns: |
+            kubernetes/**/*
+            scripts/artifact-generators.py
+            scripts/test-artifact-generators.py
+            .github/workflows/ci.yaml
+
+      - name: Check Model Catalog Changes
+        if: ${{ github.event_name == 'pull_request' }}
+        id: model-catalogs
+        uses: bjw-s-labs/action-changed-files@147be9638332cf68fd60714a610509d7a9360d60 # v0.7.0
+        with:
+          patterns: |
+            kubernetes/apps/base/llm/**/*
+            .github/scripts/check-model-catalogs.py
+            .github/workflows/ci.yaml
+
+      - name: Check Talos Changes
+        if: ${{ github.event_name == 'pull_request' }}
+        id: talos
+        uses: bjw-s-labs/action-changed-files@147be9638332cf68fd60714a610509d7a9360d60 # v0.7.0
+        with:
+          patterns: |
+            talos/**/*
+            .taskfiles/talos/Taskfile.yaml
+            .mise.toml
+            .github/workflows/ci.yaml
+
+  validate-artifacts:
+    if: ${{ needs.filter.outputs.artifacts == 'true' }}
+    needs: filter
+    name: Validate Artifact Sources
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate ArtifactGenerator source mappings
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          python3 -m pip install --disable-pip-version-check --quiet --user pyyaml
+          python3 scripts/test-artifact-generators.py
+          if [ -n "$BASE_REF" ]; then
+            git fetch -q origin "$BASE_REF"
+            python3 scripts/artifact-generators.py --inventory-base "origin/$BASE_REF"
+          else
+            python3 scripts/artifact-generators.py
+          fi
+
+  model-catalogs:
+    if: ${{ needs.filter.outputs.model-catalogs == 'true' }}
+    needs: filter
+    name: Model Catalogs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check Model References
+        run: |
+          python3 -m pip install --disable-pip-version-check --quiet --user pyyaml
+          python3 .github/scripts/check-model-catalogs.py
+
+  extract-images:
+    if: ${{ github.event_name == 'pull_request' && needs.filter.outputs.kubernetes == 'true' }}
+    needs: filter
+    name: Extract Images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      main: ${{ steps.extract.outputs.main }}
+      utility: ${{ steps.extract.outputs.utility }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          cache: false
+          install: false
+
+      - name: Extract Images
+        id: extract
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          for cluster in main utility; do
+            echo "${cluster}<<EOF" >> "$GITHUB_OUTPUT"
+            mise exec -- flate diff images -p "./kubernetes/clusters/${cluster}" --supply .github/flate/supply.yaml -o json >> "$GITHUB_OUTPUT"
+            echo "EOF" >> "$GITHUB_OUTPUT"
+          done
+
+  pull-images-main:
+    if: >-
+      ${{
+        needs.extract-images.outputs.main != '' &&
+        needs.extract-images.outputs.main != '[]' &&
+        github.event.pull_request.head.repo.full_name == github.repository
+      }}
+    needs: extract-images
+    name: Pull Images (main)
+    runs-on: ${{ github.event.repository.name }}-runner-main
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        image: ${{ fromJSON(needs.extract-images.outputs.main) }}
+      max-parallel: 4
+      fail-fast: false
+    steps:
+      - name: Checkout Tool Versions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .mise.toml
+
+      - name: Setup Mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          cache: false
+          install: false
+
+      - name: Pull Image
+        env:
+          IMAGE: ${{ matrix.image }}
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: mise exec -- talosctl --nodes "$NODE" image pull "$IMAGE"
+
+  pull-images-utility:
+    if: >-
+      ${{
+        needs.extract-images.outputs.utility != '' &&
+        needs.extract-images.outputs.utility != '[]' &&
+        github.event.pull_request.head.repo.full_name == github.repository
+      }}
+    needs: extract-images
+    name: Pull Images (utility)
+    runs-on: ${{ github.event.repository.name }}-runner-utility
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        image: ${{ fromJSON(needs.extract-images.outputs.utility) }}
+      max-parallel: 4
+      fail-fast: false
+    steps:
+      - name: Checkout Tool Versions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .mise.toml
+
+      - name: Setup Mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          cache: false
+          install: false
+
+      - name: Pull Image
+        env:
+          IMAGE: ${{ matrix.image }}
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: mise exec -- talosctl --nodes "$NODE" image pull "$IMAGE"
+
+  flate:
+    if: ${{ needs.filter.outputs.kubernetes == 'true' }}
+    needs: filter
+    name: Flate (${{ matrix.cluster }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        cluster: [main, utility, test]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          cache: false
+          install: false
+
+      # Full run without --base ensures bootstrap resources and shared components are validated.
+      - name: Run Flate
+        env:
+          CLUSTER: ${{ matrix.cluster }}
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: mise exec -- flate test --path "./kubernetes/clusters/${CLUSTER}" --supply .github/flate/supply.yaml
+
+  talos:
+    if: ${{ needs.filter.outputs.talos == 'true' }}
+    needs: filter
+    name: Talos
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          cache: false
+          install: false
+
+      - name: Validate Talos Configs
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: mise exec -- task talos:validate-all
+
+  zizmor:
+    name: Zizmor
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+          annotations: true
+
+  status:
+    if: ${{ !cancelled() }}
+    name: Build Success
+    needs:
+      - filter
+      - validate-artifacts
+      - model-catalogs
+      - extract-images
+      - pull-images-main
+      - pull-images-utility
+      - flate
+      - talos
+      - zizmor
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Any jobs failed?
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: exit 1
+
+      - name: All jobs passed or skipped?
+        if: ${{ !(contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: echo "All jobs passed or skipped" && echo "$RESULTS"
