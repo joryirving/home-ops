@@ -13,16 +13,13 @@ Determine **what changes on deployment and whether this repository relies on the
 - Distinguish **OCIRepository chart tag** updates, **container image/digest** updates, **HelmRelease values** changes, **Talos/Kubernetes** upgrades, **GitHub Actions**, **OpenTofu providers/modules**, **Docker Compose** and Renovate configuration. An OCI chart is pinned by `ref.tag` rather than a container-style `@sha256:` digest. Do not flag that as missing image pinning.
 - The actual rendered resources, not the one-line git diff, determine most Helm/Flux compatibility risks.
 
-## 2. Inspect the rendered change (when applicable)
+## 2. Inspect rendered and upgrade-impact evidence (when applicable)
 
-The reviewer is configured with the **Konflate evidence provider and read-only MCP tools**, rather than the upstream example repository's `flate` setup. Prefer evidence already included in the review corpus:
+The reviewer is configured with the `upgrade-impact` evidence provider (upstream release notes and Helm default-values drift), while CI runs full `flate test` validation across `main`, `utility`, and `test`. The reviewer does **not** have an interactive rendering tool or shell access:
 
-- `mcp__konflate__get_pr_summary` with this PR number: affected resources and clusters, additions/removals, image changes, data-loss, immutable field, RBAC, `suspend`/`prune`, and render errors.
-- `mcp__konflate__get_pr_diff` with this PR number when chart defaults, templates, selectors or Helm values could change rendered manifests while the git diff looks trivial.
-- `mcp__konflate__list_pull_requests` only if necessary to establish whether this PR has render evidence. If Konflate did not render it, say **unverified**, never "unchanged" or "safe".
-- For a local manual investigation the repository documents `flate diff all --path ./kubernetes/clusters/<cluster> --base origin/main`; do **not** claim to have run this command unless an independently allowed tool actually did. A SKILL.md does **not** grant shell or Kubernetes execution rights.
-
-Pay special attention to changes in resource names, label **values** as well as keys, selectors, ports, services, RBAC, storage classes, CRDs, probes, immutable fields and persistent-volume behavior. Konflate may omit CRDs/Secret data; their absence from a render is not evidence of no change. One unrelated rendering failure is not proof that the upgraded chart fails.
+- Use `upgrade-impact` findings, the PR's git diff, and CI `Flate (main|utility|test)` check status to assess chart and values impact.
+- Never claim to have rendered manifests or run `flate` unless an independently allowed tool actually did. A SKILL.md does **not** grant shell or Kubernetes execution rights.
+- Pay special attention to changes in resource names, label **values** as well as keys, selectors, ports, services, RBAC, storage classes, CRDs, probes, immutable fields, and persistent-volume behavior.
 
 ## 3. Verify upstream changes and security
 
@@ -63,4 +60,4 @@ A documented home-ops convention is **not** a finding. In particular, `metadata.
 - A finding must identify the **changed line**, the **affected consumer/path**, the concrete failure mode, and supporting rendered or upstream evidence. Confirm a replacement name/value from upstream manifests rather than guessing an auto-fix.
 - Escalate documented risks: unsupported Talos/Kubernetes pairings, CRD/schema incompatibilities, data-loss/storage mutations, new security relaxations, unexpected suspend/prune, and resource/selector renames that break live consumers. For uncertain evidence, report **Unknown / needs verification** instead of asserting a failure or successful test.
 - For routine Renovate reviews, including same-tag digest refreshes, keep the final review **compact**: recommendation, what changed, and meaningful caveats. Skip empty Standards Compliance, Linked Issue Fit, Tool Harness or evidence sections; don't dump internal planner diagnostics.
-- No fabricated Konflate results, upstream comparisons, tool calls or post-merge checks. A skill describes how to review; **only configured tools may be used**, and nothing here authorizes shell commands or writes.
+- No fabricated rendered-diff results, upstream comparisons, tool calls or post-merge checks. A skill describes how to review; **only configured tools may be used**, and nothing here authorizes shell commands or writes.
