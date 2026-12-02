@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Homebrew
-        uses: Homebrew/actions/setup-homebrew@a657b8b0cd35d0f65cce41fce9b24cf054b49869 # master
+        uses: Homebrew/actions/setup-homebrew@b4c226ae32acab42c7c2c0745ad224a1e9958022 # 2026.11.30.1
 
       - name: Setup Workflow Tools
         run: brew install fluxcd/tap/flux
@@ -43,14 +43,18 @@ jobs:
           echo "tag=ghcr.io/${{ github.repository_owner }}/manifests/terraform:$(git rev-parse --short HEAD)" >> "${GITHUB_OUTPUT}"
 
       - name: Publish OCI Artifact
+        env:
+          TAG: ${{ steps.generate-tag.outputs.tag }}
         run: |
-          flux push artifact oci://${{ steps.generate-tag.outputs.tag }} \
+          flux push artifact "oci://${TAG}" \
               --path="./terraform" \
               --source="$(git config --get remote.origin.url)" \
               --revision="$(git branch --show-current)/$(git rev-parse HEAD)"
 
       - name: Tag OCI Artifact
+        env:
+          TAG: ${{ steps.generate-tag.outputs.tag }}
         run: |
           flux tag artifact \
-              oci://${{ steps.generate-tag.outputs.tag }} \
+              "oci://${TAG}" \
               --tag main

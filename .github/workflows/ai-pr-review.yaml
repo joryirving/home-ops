@@ -6,7 +6,7 @@ on:
     # `labeled` enables the one-click re-review: add the `ai-review` label to
     # force a fresh review (only write/triage can label — self-authorizing).
     types: [opened, reopened, synchronize, ready_for_review, labeled]
-  issue_comment:
+  issue_comment: # zizmor: ignore[dangerous-triggers] -- prctx step enforces open, non-draft, same-repo PR head before checkout
     types: [created]
   workflow_dispatch:
     inputs:
@@ -68,6 +68,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || steps.prctx.outputs.head_sha }}
 
       - name: Generate bot token
@@ -77,6 +78,10 @@ jobs:
         with:
           client-id: ${{ secrets.SAFFRON_CLIENT_ID }}
           private-key: ${{ secrets.SAFFRON_APP_PRIVATE_KEY }}
+          permission-checks: read
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: write
 
       - name: Analyze PR with reusable AI reviewer
         if: github.event_name != 'issue_comment' || steps.prctx.outputs.eligible == 'true'
