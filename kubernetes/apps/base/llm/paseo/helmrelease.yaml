@@ -5,10 +5,13 @@ kind: HelmRelease
 metadata:
   name: &app paseo
 spec:
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: *app
-  interval: 15m
+    spec:
+      ref:
+        tag: 5.3.0
+      url: oci://ghcr.io/bjw-s-labs/helm/app-template
+  interval: 1h
   dependsOn: []
   values:
     controllers:
@@ -32,7 +35,7 @@ spec:
           app:
             image:
               repository: ghcr.io/joryirving/paseo
-              tag: 0.18.2@sha256:49824c0ac65e6030d209da836cab63b32a62408a94792d02a6f382890c98b2a1
+              tag: 0.18.2@sha256:94c731d2602132cdda9fbd4add18a6b74b099fae9cc6485d2d3d0262fefc94f5
             env:
               TZ: America/Edmonton
               PASEO_LISTEN: 0.0.0.0:6767

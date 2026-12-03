@@ -5,15 +5,20 @@ kind: HelmRelease
 metadata:
   name: openclaw
 spec:
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: openclaw
-  interval: 15m
+    spec:
+      ref:
+        tag: 5.3.0
+      url: oci://ghcr.io/bjw-s-labs/helm/app-template
+  interval: 1h
   dependsOn: []
   values:
     defaultPodOptions:
       hostname: openclaw
-      automountServiceAccountToken: true
+      # Credentials are projected per-container (see persistence serviceaccount-token);
+      # only the gateway needs Kubernetes API access.
+      automountServiceAccountToken: false
       securityContext:
         runAsUser: 1000
         runAsGroup: 100
@@ -118,7 +123,87 @@ spec:
                 cpu: 10m
               limits:
                 memory: 1Gi
+          stackchan:
+            # Voice embodiment sidecar; talks to the gateway over localhost so
+            # ingress attribution sees a local request (OpenClaw 403s on proxied
+            # pod-CIDR peers). The image carries no deployment config of its own.
+            image:
+              repository: ghcr.io/joryirving/stackchan
+              tag: 0.3.0@sha256:0262d7a8a04ceb90357101049c5025bbfca897c7ad6e690d52a5cb8be0291cb2
+            env:
+              TZ: *tz
+              OPENAI_API_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: openclaw
+                    key: OPENCLAW_GATEWAY_TOKEN
+              OPENAI_BASE_URL: http://127.0.0.1:18789/v1
+              OPENAI_MODEL: openclaw/main
+              OPENCLAW_SESSION_KEY: agent:main:miso-stackchan
+              REQUEST_PREFIX: "[channel:voice]"
+              CONFIG_FILE: /etc/stackchan/config.yaml
+              STT_BASE_URL: http://whisper.llm:8080/v1
+              STT_API_KEY: "none"
+              STT_MODEL: Systran/faster-whisper-small.en
+              TTS_BASE_URL: http://bluetts.llm:8000/v1
+              TTS_API_KEY: "none"
+              TTS_MODEL: bluev3
+              TTS_VOICE: mia
+              TTS_SAMPLE_RATE: "16000"
+              INVOKE_TIMEOUT: "180"
+              DEBUG: "true"
+              # Temporary controlled transcription diagnostics; remove after testing.
+              VOICE_RECORDER_ENABLED: "true"
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8000
+                  initialDelaySeconds: 30
+                  periodSeconds: 20
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8000
+                  initialDelaySeconds: 15
+                  periodSeconds: 10
+                  failureThreshold: 6
+            resources:
+              requests:
+                cpu: 100m
+                memory: 256Mi
+              limits:
+                memory: 1Gi
+            # Keep the pod's runAsGroup 100: kubelet grants mounted-volume
+            # write access to that group, not to 65534.
+            securityContext:
+              runAsUser: 65534
+              runAsNonRoot: true
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+              readOnlyRootFilesystem: true
     rawResources:
+      stackchan-config:
+        enabled: true
+        forceRename: openclaw-stackchan-config
+        manifest:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: openclaw-stackchan-config
+          data:
+            config.yaml: |
+              server:
+                wakewords: ["Miso", "miso", "MISO", "Me so", "me so", "ME SO"]
+                wakeword_timeout: 30.0
       openclaw-imageui-oidc:
         enabled: true
         forceRename: openclaw-imageui-oidc
@@ -174,29 +259,47 @@ spec:
               logoutPath: /logout
               scopes: ["openid", "email", "profile"]
     persistence:
+      # Targeted mounts only: each volume goes to the containers that consume
+      # it, so sidecars and editors never see unrelated shares.
       config:
         existingClaim: "{{ .Release.Name }}"
-        globalMounts:
-          - path: *homepath
+        advancedMounts:
+          openclaw:
+            app:
+              - path: *homepath
+            codeserver:
+              - path: *homepath
+            init:
+              - path: *homepath
+            plugins:
+              - path: *homepath
       data:
         type: nfs
         server: voyager.internal
         path: /mnt/delta/miso
-        globalMounts:
-          - path: /data
+        advancedMounts:
+          openclaw:
+            app:
+              - path: /data
       downloads:
         type: nfs
         server: voyager.internal
         path: /mnt/akademiya/data
-        globalMounts:
-          - path: /downloads
-            subPath: metube
+        advancedMounts:
+          openclaw:
+            app:
+              - path: /downloads
+                subPath: metube
       images:
         type: nfs
         server: voyager.internal
         path: /mnt/daena/comfyui/output
-        globalMounts:
-          - path: /home/node/.openclaw/workspace/images
+        advancedMounts:
+          openclaw:
+            app:
+              - path: /home/node/.openclaw/workspace/images
+            codeserver:
+              - path: /home/node/.openclaw/workspace/images
       ffmpeg:
         existingClaim: "{{ .Release.Name }}"
         advancedMounts:
@@ -211,16 +314,68 @@ spec:
       plugins:
         type: configMap
         name: openclaw-plugins
-        globalMounts:
-          - path: /opt/openclaw-plugins
-            readOnly: true
+        advancedMounts:
+          openclaw:
+            app:
+              - path: /opt/openclaw-plugins
+                readOnly: true
+            plugins:
+              - path: /opt/openclaw-plugins
+                readOnly: true
       configmap:
         type: configMap
         name: "{{ .Release.Name }}-config"
         defaultMode: 0755
-        globalMounts:
-          - path: /tmp/openclaw.json
-            subPath: openclaw.json
+        advancedMounts:
+          openclaw:
+            init:
+              - path: /tmp/openclaw.json
+                subPath: openclaw.json
+      # Replaces the pod-level automount for the gateway container only;
+      # keeps the in-cluster credential layout (token/ca.crt/namespace).
+      serviceaccount-token:
+        type: custom
+        volumeSpec:
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
+        advancedMounts:
+          openclaw:
+            app:
+              - path: /var/run/secrets/kubernetes.io/serviceaccount
+      # Disposable SQLite state for the sidecar; OpenClaw owns conversation
+      # persistence, so this does not need durable storage.
+      stackchan-config:
+        type: configMap
+        name: openclaw-stackchan-config
+        advancedMounts:
+          openclaw:
+            stackchan:
+              - path: /etc/stackchan
+                readOnly: true
+      stackchan-data:
+        type: emptyDir
+        advancedMounts:
+          openclaw:
+            stackchan:
+              - path: /data
+      stackchan-tmp:
+        type: emptyDir
+        advancedMounts:
+          openclaw:
+            stackchan:
+              - path: /tmp
     rbac:
       roles:
         openclaw-pod-delete-cluster-wide:
@@ -291,6 +446,20 @@ spec:
           - backendRefs:
               - name: "{{ .Release.Name }}"
                 port: &widgetPort 18790
+      # The robot firmware only speaks WebSocket; keep /healthz off the gateway.
+      stackchan:
+        hostnames: ["stackchan.jory.dev"]
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+        rules:
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /ws
+            backendRefs:
+              - name: "{{ .Release.Name }}"
+                port: &stackchanPort 8000
     service:
       openclaw:
         primary: true
@@ -303,5 +472,7 @@ spec:
             port: *imageuiPort
           widgets:
             port: *widgetPort
+          stackchan:
+            port: *stackchanPort
     serviceAccount:
       openclaw: {}

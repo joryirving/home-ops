@@ -5,10 +5,13 @@ kind: HelmRelease
 metadata:
   name: bluetts
 spec:
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: bluetts
-  interval: 15m
+    spec:
+      ref:
+        tag: 5.3.0
+      url: oci://ghcr.io/bjw-s-labs/helm/app-template
+  interval: 1h
   dependsOn: []
   values:
     defaultPodOptions:
@@ -29,7 +32,7 @@ spec:
           app:
             image:
               repository: ghcr.io/joryirving/bluetts
-              tag: 3.0.1@sha256:12ca58df74d80cca064652ff46baa16ca72a939da75d0d33d87fa7080d304b6e
+              tag: 3.0.1@sha256:12ae4dc9a22b5bc048195355e9df5ca4b42589c4a1f5a66ba8769c12b40caa84
             env:
               BLUE_PROVIDERS: WebGpuExecutionProvider
               TZ: America/Edmonton

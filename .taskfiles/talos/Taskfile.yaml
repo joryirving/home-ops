@@ -360,6 +360,87 @@ tasks:
       - test -f {{.SCHEMATIC_FILE}}
       - which curl jq yq
 
+  validate-all:
+    desc: Validate Talos configs offline for all clusters using generated temporary secrets
+    cmds:
+      - for: [main, utility, test]
+        task: validate
+        vars:
+          CLUSTER: "{{.ITEM}}"
+          TALOS_DIR: "{{.ROOT_DIR}}/talos/{{.ITEM}}"
+
+  validate:
+    desc: Validate every node's Talos config offline using generated temporary secrets [CLUSTER=main]
+    silent: true
+    cmd: |-
+      set -euo pipefail
+      tmp_dir="$(mktemp -d)"
+      trap 'rm -rf "$tmp_dir"' EXIT
+
+      talosctl gen secrets -o "$tmp_dir/secrets.yaml"
+      MACHINE_CA_CRT="$(yq -r '.certs.os.crt' "$tmp_dir/secrets.yaml")"
+      MACHINE_CA_KEY="$(yq -r '.certs.os.key' "$tmp_dir/secrets.yaml")"
+      MACHINE_TOKEN="$(yq -r '.trustdinfo.token' "$tmp_dir/secrets.yaml")"
+      CLUSTER_CA_CRT="$(yq -r '.certs.k8s.crt' "$tmp_dir/secrets.yaml")"
+      CLUSTER_CA_KEY="$(yq -r '.certs.k8s.key' "$tmp_dir/secrets.yaml")"
+      CLUSTER_TOKEN="$(yq -r '.secrets.bootstraptoken' "$tmp_dir/secrets.yaml")"
+      CLUSTER_AGGREGATORCA_CRT="$(yq -r '.certs.k8saggregator.crt' "$tmp_dir/secrets.yaml")"
+      CLUSTER_AGGREGATORCA_KEY="$(yq -r '.certs.k8saggregator.key' "$tmp_dir/secrets.yaml")"
+      CLUSTER_ETCD_CA_CRT="$(yq -r '.certs.etcd.crt' "$tmp_dir/secrets.yaml")"
+      CLUSTER_ETCD_CA_KEY="$(yq -r '.certs.etcd.key' "$tmp_dir/secrets.yaml")"
+      CLUSTER_SERVICEACCOUNT_KEY="$(yq -r '.certs.k8sserviceaccount.key' "$tmp_dir/secrets.yaml")"
+      CLUSTER_SECRETBOXENCRYPTIONSECRET="$(yq -r '.secrets.secretboxencryptionsecret' "$tmp_dir/secrets.yaml")"
+      CLUSTER_ID="$(yq -r '.cluster.id' "$tmp_dir/secrets.yaml")"
+      CLUSTER_SECRET="$(yq -r '.cluster.secret' "$tmp_dir/secrets.yaml")"
+      export MACHINE_CA_CRT MACHINE_CA_KEY MACHINE_TOKEN CLUSTER_CA_CRT CLUSTER_CA_KEY CLUSTER_TOKEN
+      export CLUSTER_AGGREGATORCA_CRT CLUSTER_AGGREGATORCA_KEY CLUSTER_ETCD_CA_CRT CLUSTER_ETCD_CA_KEY
+      export CLUSTER_SERVICEACCOUNT_KEY CLUSTER_SECRETBOXENCRYPTIONSECRET CLUSTER_ID CLUSTER_SECRET
+
+      for role_dir in "{{.TALOS_DIR}}"/controlplane "{{.TALOS_DIR}}"/worker; do
+        [ -d "$role_dir" ] || continue
+        role="$(basename "$role_dir")"
+        type_patch="${role_dir}/${role}.yaml"
+        gpu_patch="${role_dir}/eGPU.yaml"
+
+        for node_file in "${role_dir}"/*.yaml; do
+          [ -f "$node_file" ] || continue
+          base="$(basename "$node_file")"
+          case "$base" in
+            controlplane.yaml|worker.yaml|eGPU.yaml|*schematic.yaml) continue ;;
+          esac
+
+          node="${base%.yaml}"
+          base_cfg="$tmp_dir/${node}-base.yaml"
+          CLUSTER="{{.CLUSTER}}" MACHINE_TYPE="$role" SCHEMATIC="validate" \
+            minijinja-cli "{{.TALOS_DIR}}/machineconfig.yaml.j2" \
+            | python3 -c '
+      import os, re, sys
+      text = sys.stdin.read()
+      def repl(m):
+          return os.environ[m.group(1)]
+      sys.stdout.write(re.sub(r"op://Kubernetes/talos-[^/\s]+/([A-Z0-9_]+)", repl, text))
+      ' > "$base_cfg"
+
+          patch_args=()
+          if [ -f "$type_patch" ]; then
+            patch_args+=(--patch "@${type_patch}")
+          fi
+          patch_args+=(--patch "@${node_file}")
+          if yq --exit-status 'select(.kind == "KubeNodeConfig") | .labels."topology.kubernetes.io" == "egpu"' "$node_file" >/dev/null 2>&1; then
+            patch_args+=(--patch "@${gpu_patch}")
+          fi
+
+          echo "Validating {{.CLUSTER}}/${role}/${node}..."
+          talosctl machineconfig patch "$base_cfg" "${patch_args[@]}" \
+            | talosctl validate --strict --mode metal --config /dev/stdin
+        done
+      done
+    requires:
+      vars: [CLUSTER]
+    preconditions:
+      - test -f {{.TALOS_DIR}}/machineconfig.yaml.j2
+      - which minijinja-cli python3 talosctl yq
+
   down:
     internal: true
     cmds:

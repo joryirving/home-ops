@@ -5,10 +5,13 @@ kind: HelmRelease
 metadata:
   name: home-assistant
 spec:
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: home-assistant
-  interval: 15m
+    spec:
+      ref:
+        tag: 5.3.0
+      url: oci://ghcr.io/bjw-s-labs/helm/app-template
+  interval: 1h
   dependsOn: []
   values:
     defaultPodOptions:
@@ -34,7 +37,7 @@ spec:
           app:
             image:
               repository: ghcr.io/joryirving/home-assistant
-              tag: 2026.11.3@sha256:a5425d6c63720af3b091568709d5f3ec238164722fe5b47a124c2c5c314aae70
+              tag: 2026.12.0@sha256:9a258838288dabdd0306a9def304991606255bc9607dac38105208b558bc88ee
             env:
               TZ: America/Edmonton
               HASS_HTTP_TRUSTED_PROXY_1: 10.69.1.0/24

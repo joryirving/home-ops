@@ -15,7 +15,7 @@ This skill scaffolds a new application for this repository's Flux layout.
 - The directory name becomes the artifact name and must be a lowercase DNS label (alphanumerics and hyphens) of at most 63 characters; artifact names must be unique across namespaces within a cluster
 - Discovery pairs `apps/<app>/` with the base directory `kubernetes/apps/base/<namespace>/<app>/`; both must exist (validated by `scripts/artifact-generators.py`)
 - The Namespace and alerting rules come from `kubernetes/components/namespace`
-- Every app declares its own per-app `OCIRepository` in `ocirepository.yaml`; `app-template` apps point `spec.chartRef.name` at that per-app repo (named after the app)
+- Every app declares its chart source inline in `helmrelease.yaml` via `spec.chart` (`kind: OCIRepository`) with `spec.chart.spec.url` and `spec.chart.spec.ref.tag`
 - Secrets use `external-secrets` with the `onepassword` `ClusterSecretStore`
 - Repo YAML uses 2-space indentation (`.editorconfig`); re-indent the 4-space templates below when writing files
 - Order fields per `.agents/instructions/sorting.instructions.md`
@@ -75,7 +75,6 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
     - ./helmrelease.yaml
-    - ./ocirepository.yaml
 ```
 
 Add `./externalsecret.yaml` only if secrets are needed. Add other resource files only when required. Keep the resource list alphabetized.
@@ -90,10 +89,13 @@ kind: HelmRelease
 metadata:
     name: <app>
 spec:
-    chartRef:
+    chart:
         kind: OCIRepository
-        name: <app>
-    interval: 15m
+        spec:
+            ref:
+                tag: <app-template-tag>
+            url: oci://ghcr.io/bjw-s-labs/helm/app-template
+    interval: 1h
     dependsOn: []
     values:
         defaultPodOptions:
@@ -131,32 +133,7 @@ spec:
                         port: <port>
 ```
 
-Keep `dependsOn: []` even when empty: components such as `components/postgres` append to it. Adjust the template to match local patterns in the same namespace. Add `route`, `persistence`, `env`, `envFrom`, or extra manifests only when needed.
-
-#### `kubernetes/apps/base/<namespace>/<app>/ocirepository.yaml`
-
-For an `app-template` app, point at the shared chart with a per-app source named after the app:
-
-```yaml
----
-# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/source.toolkit.fluxcd.io/ocirepository_v1.json
-apiVersion: source.toolkit.fluxcd.io/v1
-kind: OCIRepository
-metadata:
-    name: <app>
-spec:
-    interval: 5m
-    layerSelector:
-        mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
-        operation: copy
-    ref:
-        tag: <app-template-tag>
-    url: oci://ghcr.io/bjw-s-labs/helm/app-template
-```
-
-Copy the current `ref.tag` from a neighbouring app's `ocirepository.yaml`; Renovate bumps it.
-
-For a non-`app-template` chart, set `url` and `ref.tag` to that chart's OCI source instead. `spec.chartRef.name` in the `HelmRelease` must match this `metadata.name`.
+Keep `dependsOn: []` even when empty: components such as `components/postgres` append to it. Copy the current `app-template` `ref.tag` from a neighbouring `helmrelease.yaml` (or set `url` and `ref.tag` to a non-`app-template` chart's OCI source). Adjust the template to match local patterns in the same namespace. Add `route`, `persistence`, `env`, `envFrom`, or extra manifests only when needed.
 
 #### `kubernetes/apps/base/<namespace>/<app>/externalsecret.yaml`
 
@@ -234,14 +211,13 @@ Verify that:
 1. The base app directory contains the expected files.
 2. Every selected cluster has an overlay app manifest.
 3. Every selected cluster overlay `kustomization.yaml` references the new app.
-4. The app has its own `ocirepository.yaml` (named after the app), it is listed in `kustomization.yaml`, and the HelmRelease's `spec.chartRef.name` matches it.
+4. The `HelmRelease` declares its inline `spec.chart` (`kind: OCIRepository`) with `spec.chart.spec.url` and a pinned `spec.chart.spec.ref.tag`.
 5. No plain-text secrets were introduced.
 6. `python3 scripts/artifact-generators.py` passes (artifact name validity, base pairing, consumer/path consistency, no name collisions).
 
 ## Notes
 
 - One artifact can serve several apps: put multiple KS documents in one `apps/<artifact>/ks.yaml` and multiple app directories under `kubernetes/apps/base/<namespace>/<artifact>/` (see `apps/plex/` and `apps/exporters/`). The artifact name is the directory name, not the app name. `renovate` is the exception: native discovery cannot union two base directories into one artifact, so it keeps two artifacts (`renovate-operator`, `renovate-jobs`).
-- Every app gets its own `ocirepository.yaml` (named after the app), including `app-template` apps. There is no shared/injected `app-template` `OCIRepository`.
-- Never put the `OCIRepository` inline in `helmrelease.yaml`; it lives in its own `ocirepository.yaml`.
+- Declare chart sources inline in `helmrelease.yaml` via `spec.chart` (`kind: OCIRepository`); standalone `ocirepository.yaml` files are only for non-HelmRelease consumers.
 - Prefer minimal scaffolding that matches existing apps in the same namespace.
 - If the workload is not a good fit for `app-template`, stop and ask the user before continuing.

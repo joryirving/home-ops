@@ -6,7 +6,7 @@ on:
     # `labeled` enables the one-click re-review: add the `ai-review` label to
     # force a fresh review (only write/triage can label — self-authorizing).
     types: [opened, reopened, synchronize, ready_for_review, labeled]
-  issue_comment:
+  issue_comment: # zizmor: ignore[dangerous-triggers] -- prctx step enforces open, non-draft, same-repo PR head before checkout
     types: [created]
   workflow_dispatch:
     inputs:
@@ -68,6 +68,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || steps.prctx.outputs.head_sha }}
 
       - name: Generate bot token
@@ -77,13 +78,16 @@ jobs:
         with:
           client-id: ${{ secrets.SAFFRON_CLIENT_ID }}
           private-key: ${{ secrets.SAFFRON_APP_PRIVATE_KEY }}
+          permission-checks: read
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: write
 
       - name: Analyze PR with reusable AI reviewer
         if: github.event_name != 'issue_comment' || steps.prctx.outputs.eligible == 'true'
         id: analyze
-        uses: misospace/pr-reviewer-action@0b6f37ba90268c06f7c6d3bb48488080c0a78b4a # v3.11.0
+        uses: misospace/pr-reviewer-action@c6d9bf6a6e2a3946c57cb726fdf0ed4d2889df6e # v3.11.1
         env:
-          KONFLATE_MCP_URL: https://konflate.jory.dev/mcp
           PR_REVIEWER_GATE_HEAD_SHA: ${{ steps.prctx.outputs.head_sha }}
         with:
           ai-anthropic-effort-support: "true"
@@ -108,7 +112,7 @@ jobs:
           ci-timeout-sec: "600"
           claim-falsification: "true"
           deep-review: auto # selective, advisory specialists; not every Renovate patch needs adversarial review
-          evidence-providers-file: .github/konflate-evidence-providers.json
+          evidence-providers-file: .github/evidence-providers.json
           fallback-model-context-tokens: ${{ vars.FALLBACK_CONTEXT_TOKENS }}
           force-review: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
           github-token: ${{ steps.app-token.outputs.token }}
@@ -122,5 +126,4 @@ jobs:
           smart-model-context-tokens: ${{ vars.SMART_CONTEXT_TOKENS }}
           standards-file-candidates: "AGENTS.md"
           tool-allowed-gh-api-repos: "*"
-          tool-mcp-servers: "konflate=https://konflate.jory.dev/mcp"
           upstream-link-mode: togithub # clickable upstream evidence without GitHub cross-repo mentions

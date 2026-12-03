@@ -34,7 +34,7 @@ For the usual 1Password-backed secret:
 
 ## HelmRelease rules for app-template
 
-This section gives instructions specifically for HelmReleases that are based on the `app-template` chart. In this repository every app has its own `OCIRepository` (named after the app), so identify app-template by the `OCIRepository` that `spec.chartRef.name` points at: its `spec.url` is `oci://ghcr.io/bjw-s-labs/helm/app-template`. The app-template schema comment at the top of the HelmRelease is only a hint; a few non-app-template HelmReleases carry it too.
+This section gives instructions specifically for HelmReleases that are based on the `app-template` chart. Identify app-template by the inline `OCIRepository` chart template in `helmrelease.yaml`: `spec.chart.spec.url` is `oci://ghcr.io/bjw-s-labs/helm/app-template`. The app-template schema comment at the top of the HelmRelease is only a hint; a few non-app-template HelmReleases carry it too.
 
 ### Sorting rules
 
@@ -43,7 +43,7 @@ Whenever asked to sort these files, follow these instructions:
 - Whenever there is an `enabled` field, it should be the first field within its section, unless a more specific rule below dictates otherwise.
 
 - The items within the `spec` section should be sorted as follows:
-    - `chartRef`
+    - `chart`
     - `interval`
     - `dependsOn`
     - `install`
@@ -104,7 +104,7 @@ Unless a more specific rule applies, keys within any section should be ordered a
 
 **Before sorting, verify the chart is app-template based:**
 
-1. Check that the app's `ocirepository.yaml` has `url: oci://ghcr.io/bjw-s-labs/helm/app-template`.
+1. Check that the app's `helmrelease.yaml` has `spec.chart.spec.url: oci://ghcr.io/bjw-s-labs/helm/app-template`.
 2. If not app-template, do not apply these sorting rules
 
 **Decision tree for sorting HelmRelease fields:**

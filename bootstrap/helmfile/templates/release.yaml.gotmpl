@@ -1,25 +1,25 @@
 {{- /*
-  Resolves chart URL and version from the app's own OCIRepository,
-  so chart sources are never duplicated in helmfile.
+  Resolves chart URL and version from the app's inline OCIRepository chart
+  template in helmrelease.yaml, so chart sources are never duplicated in helmfile.
 
-  Standard path:  ../../kubernetes/apps/base/<namespace>/<name>/ocirepository.yaml
+  Standard path:  ../../kubernetes/apps/base/<namespace>/<name>/helmrelease.yaml
   Overrides:      releases whose manifests live in nested or cluster-specific
                   dirs are mapped explicitly below. helmfile does not expose
                   release-level values entries while templating release fields,
                   so the map must live here rather than in the state file.
 */ -}}
 {{- $overrides := dict
-      "network/envoy-gateway" "../../kubernetes/apps/base/network/envoy-gateway/app/ocirepository.yaml"
-      "observability/grafana-operator" "../../kubernetes/apps/base/observability/grafana/operator/ocirepository.yaml"
+      "network/envoy-gateway" "../../kubernetes/apps/base/network/envoy-gateway/app/helmrelease.yaml"
+      "observability/grafana-operator" "../../kubernetes/apps/base/observability/grafana/operator/helmrelease.yaml"
       "flux-system/flux-instance" (printf "../../kubernetes/clusters/%s/flux-instance/helmrelease.yaml" (requiredEnv "CLUSTER"))
 -}}
-{{- $path := index $overrides (printf "%s/%s" .Release.Namespace .Release.Name) | default (printf "../../kubernetes/apps/base/%s/%s/ocirepository.yaml" .Release.Namespace .Release.Name) -}}
-{{- $oci := dict -}}
+{{- $path := index $overrides (printf "%s/%s" .Release.Namespace .Release.Name) | default (printf "../../kubernetes/apps/base/%s/%s/helmrelease.yaml" .Release.Namespace .Release.Name) -}}
+{{- $hr := dict -}}
 {{- range regexSplit `(?m)^---\s*$` (readFile $path) -1 -}}
   {{- $doc := fromYaml . -}}
-  {{- if and $doc (eq (index $doc "kind" | default "") "OCIRepository") -}}
-    {{- $oci = $doc -}}
+  {{- if and $doc (eq (index $doc "kind" | default "") "HelmRelease") -}}
+    {{- $hr = $doc -}}
   {{- end -}}
 {{- end -}}
-chart: {{ index $oci "spec" "url" }}
-version: {{ index $oci "spec" "ref" "tag" }}
+chart: {{ index $hr "spec" "chart" "spec" "url" }}
+version: {{ index $hr "spec" "chart" "spec" "ref" "tag" }}

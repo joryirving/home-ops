@@ -7,9 +7,9 @@ Emits the action's evidence-provider JSON contract on stdout:
 Detects chart bumps (ocirepository.yaml tag changes) and container image bumps
 (helmrelease.yaml image tag changes) in the PR diff, injects the deployment's
 HelmRelease values, and fetches upstream GitHub release notes for the bumped
-version range via authenticated `gh api`. Complements konflate: konflate shows
-what changes in rendered manifests; this shows what changed upstream so the
-model can cross-reference release notes against the values this repo sets.
+version range via authenticated `gh api`. Shows what changed upstream and any
+Helm default-values drift so the reviewer can cross-reference release notes
+against the values this repo sets.
 
 Reads PR_NUMBER (and optionally GITHUB_REPOSITORY) from the environment, set
 by the action. Read-only, advisory, never a gate: on any failure or a
@@ -70,11 +70,14 @@ def parse_bumps(diff_text):
             continue
         m = _URL_RE.match(line)
         if m:
-            # In OCIRepository manifests url: follows ref.tag, so the tag
-            # pair is usually recorded before the url line is seen.
-            for b in bumps:
-                if b["path"] == path and b["kind"] == "chart" and b["artifact"] is None:
+            # In both standalone OCIRepository manifests and inline HelmRelease
+            # spec.chart templates, url: follows ref.tag. Reclassify any
+            # immediately preceding artifact-less tag bump on this file as a chart bump.
+            for b in reversed(bumps):
+                if b["path"] == path and b["artifact"] is None:
+                    b["kind"] = "chart"
                     b["artifact"] = m.group(1)
+                    break
             continue
         m = _REPOSITORY_RE.match(line)
         if m:
@@ -326,6 +329,44 @@ def compute_chart_drift(bump, hr_text):
         return None
 
 
+def resolve_bump_from_manifest(bump):
+    """Fill missing artifact (and reclassify inline chart bumps) from the manifest on disk."""
+    if bump["artifact"] is not None:
+        return bump
+    try:
+        with open(bump["path"], encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return bump
+
+    if bump["kind"] == "chart":
+        m = re.search(r"url:\s*oci://(\S+)", text)
+        if m:
+            bump["artifact"] = m.group(1)
+        return bump
+
+    if bump["path"].endswith("helmrelease.yaml"):
+        # Check if the bumped tag matches an inline spec.chart (kind: OCIRepository) template.
+        try:
+            import yaml
+            for doc in yaml.safe_load_all(text):
+                if not isinstance(doc, dict) or doc.get("kind") != "HelmRelease":
+                    continue
+                chart = (doc.get("spec") or {}).get("chart") or {}
+                if chart.get("kind") != "OCIRepository":
+                    continue
+                cspec = chart.get("spec") or {}
+                tag = _clean_tag(str((cspec.get("ref") or {}).get("tag", "")))
+                url = str(cspec.get("url", ""))
+                if tag == bump["new"] and url.startswith("oci://"):
+                    bump["kind"] = "chart"
+                    bump["artifact"] = url[len("oci://"):]
+                    return bump
+        except Exception:
+            pass
+    return bump
+
+
 def main():
     if not PR.isdigit():
         _emit([])
@@ -340,14 +381,7 @@ def main():
             pr_body = ""
         ctxs = []
         for b in bumps:
-            if b["artifact"] is None and b["kind"] == "chart":
-                try:
-                    with open(b["path"], encoding="utf-8") as f:
-                        m = re.search(r"url: oci://(\S+)", f.read())
-                    if m:
-                        b["artifact"] = m.group(1)
-                except OSError:
-                    pass
+            resolve_bump_from_manifest(b)
             ctx = {"bump": b, "repo_slug": None}
             hr_path = os.path.join(os.path.dirname(b["path"]), "helmrelease.yaml")
             try:

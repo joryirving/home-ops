@@ -11,9 +11,12 @@ spec:
   dependsOn: []
   # Versioned OCI chart release (misospace/pr-reviewer-action#1708):
   # chart version == appVersion == release; never replaced once published.
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: pr-reviewer
+    spec:
+      ref:
+        tag: 3.11.1
+      url: oci://ghcr.io/misospace/charts/pr-reviewer
   values:
     controller:
       instanceConfig: |-
@@ -123,7 +126,7 @@ spec:
             main:
               image:
                 repository: ghcr.io/misospace/pr-reviewer-controller
-                tag: "3.11.0"
+                tag: "3.11.1"
                 digest: sha256:648ea396fb7efa7fa365b97583908a992ddf84ce18e6e6417f8ea67a70c2d428
               resources:
                 requests:
@@ -210,7 +213,7 @@ spec:
         name: pr-reviewer-worker
       image:
         repository: ghcr.io/misospace/pr-reviewer-worker
-        tag: "3.11.0"
+        tag: "3.11.1"
       ttlSecondsAfterFinished: 1800
       volumeClaims:
         - name: pr-reviewer-runs
