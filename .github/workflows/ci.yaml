@@ -145,11 +145,20 @@ jobs:
       - name: Extract Images
         id: extract
         env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MISE_GITHUB_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          flate=$(mise exec -- which flate)
+          tmp=$(mktemp -d)
+          trap 'git worktree remove --force "$tmp/base" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+          base=$(git merge-base HEAD "$BASE_SHA") || { echo "Unable to find merge base for $BASE_SHA" >&2; exit 1; }
+          git worktree add --detach "$tmp/base" "$base"
           for cluster in main utility; do
+            "$flate" get images -p "./kubernetes/clusters/${cluster}" --supply .github/flate/supply.yaml --cache-dir "$tmp/cache" -o json > "$tmp/current.json"
+            (cd "$tmp/base" && "$flate" get images -p "./kubernetes/clusters/${cluster}" --supply .github/flate/supply.yaml --cache-dir "$tmp/cache" -o json) > "$tmp/base.json"
             echo "${cluster}<<EOF" >> "$GITHUB_OUTPUT"
-            mise exec -- flate diff images -p "./kubernetes/clusters/${cluster}" --supply .github/flate/supply.yaml -o json >> "$GITHUB_OUTPUT"
+            jq -cn --slurpfile current "$tmp/current.json" --slurpfile base "$tmp/base.json" '$current[0] - $base[0]' >> "$GITHUB_OUTPUT"
             echo "EOF" >> "$GITHUB_OUTPUT"
           done
 
