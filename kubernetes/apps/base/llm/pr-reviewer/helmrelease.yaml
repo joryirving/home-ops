@@ -15,7 +15,7 @@ spec:
     kind: OCIRepository
     spec:
       ref:
-        tag: 3.11.1
+        tag: 3.11.2
       url: oci://ghcr.io/misospace/charts/pr-reviewer
   values:
     controller:
@@ -39,7 +39,6 @@ spec:
             kind: kubernetes
             max-reviews: 2
             kubernetes:
-              image: ghcr.io/misospace/pr-reviewer-worker@sha256:fa608079bfcf5be45ee7e05f628ae7764ab063187ac90270448b091c4db42143
               args: []
               namespace: llm
               service-account: pr-reviewer-worker
@@ -124,10 +123,6 @@ spec:
         main:
           containers:
             main:
-              image:
-                repository: ghcr.io/misospace/pr-reviewer-controller
-                tag: "3.11.2"
-                digest: sha256:648ea396fb7efa7fa365b97583908a992ddf84ce18e6e6417f8ea67a70c2d428
               resources:
                 requests:
                   cpu: 100m
@@ -211,9 +206,6 @@ spec:
       serviceAccount:
         create: true
         name: pr-reviewer-worker
-      image:
-        repository: ghcr.io/misospace/pr-reviewer-worker
-        tag: "3.11.1"
       ttlSecondsAfterFinished: 1800
       volumeClaims:
         - name: pr-reviewer-runs
