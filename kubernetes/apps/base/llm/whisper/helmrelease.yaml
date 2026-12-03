@@ -33,17 +33,14 @@ spec:
           effect: NoSchedule
     controllers:
       whisper:
-        replicas: 1
         annotations:
           reloader.stakater.com/auto: "true"
+        replicas: 1
         initContainers:
           fetch-model:
             image:
               repository: localai/localai
               tag: master-gpu-vulkan@sha256:41172729fc6b5357296068e1fd2dceb935c3159091b93b3d9bba88f954d86d29
-            # Model binary is checksum-verified; the Vulkan whisper backend, once
-            # installed onto the PVC, is checked against a pinned digest so
-            # upstream tag movement surfaces as a failed startup, not silent drift.
             command:
               - /bin/sh
               - -c
@@ -62,17 +59,10 @@ spec:
                     echo "vulkan-whisper backend digest drift"; exit 1; }
                 fi
             env:
+              # Post-install drift detection only: the gate cannot constrain the first
+              # gallery install into an empty PVC. An unexpected digest always fails
+              # closed; recovery requires a deliberate, reviewed digest update here.
               WHISPER_BACKEND_DIGEST: sha256:23cfafbf43f0509aafda0613200bccf5980a83cca9d76204764487ed67a51f38
-            securityContext:
-              runAsUser: 0
-              runAsGroup: 0
-              runAsNonRoot: false
-            resources:
-              requests:
-                cpu: 50m
-                memory: 64Mi
-              limits:
-                memory: 256Mi
             probes:
               liveness:
                 enabled: false
@@ -80,23 +70,25 @@ spec:
                 enabled: false
               startup:
                 enabled: false
+            resources:
+              requests:
+                cpu: 50m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
+            securityContext:
+              runAsUser: 0
+              runAsGroup: 0
+              runAsNonRoot: false
         containers:
           app:
             image:
               repository: localai/localai
               tag: master-gpu-vulkan@sha256:41172729fc6b5357296068e1fd2dceb935c3159091b93b3d9bba88f954d86d29
             env:
+              LOCALAI_AUTO_UPGRADE_BACKENDS: "false"
               LOCALAI_BACKENDS_PATH: /models/backends
               LOCALAI_EXTERNAL_BACKENDS: vulkan-whisper
-              LOCALAI_AUTO_UPGRADE_BACKENDS: "false"
-            resources:
-              claims:
-                - name: gpu
-              requests:
-                cpu: "1"
-                memory: 2Gi
-              limits:
-                memory: 4Gi
             probes:
               liveness:
                 enabled: true
@@ -121,6 +113,14 @@ spec:
                   httpGet: { path: /readyz, port: 8080 }
                   periodSeconds: 10
                   failureThreshold: 180
+            resources:
+              claims:
+                - name: gpu
+              requests:
+                cpu: "1"
+                memory: 2Gi
+              limits:
+                memory: 4Gi
     service:
       app:
         ports:
