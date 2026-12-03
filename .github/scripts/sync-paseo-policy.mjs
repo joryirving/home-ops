@@ -29,7 +29,7 @@ function renderPolicy(source, paseoText, configMapText) {
   for (const [role, name] of [["coordinator", names[3]], ["coordinator-local", names[4]]]) {
     const oldPrompt = config.agent[role].prompt;
     if (typeof oldPrompt !== "string") throw new Error(`Missing prompt for ${role}`);
-    const newPrompt = source[name].trimEnd();
+    const newPrompt = [source[name], dispatch, source[names[2]]].map(text => text.trimEnd()).join("\n\n");
     json = replaceOnce(json, JSON.stringify(oldPrompt), JSON.stringify(newPrompt));
     config.agent[role].prompt = newPrompt;
   }
@@ -51,7 +51,7 @@ function renderPolicy(source, paseoText, configMapText) {
   const parsed = JSON.parse(json);
   const sort = value => Array.isArray(value) ? value.map(sort) : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(k => [k, sort(value[k])])) : value;
   if (JSON.stringify(sort(parsed)) !== JSON.stringify(sort(config))) throw new Error("OpenCode render changed unrelated settings");
-  const configmap = prefix + marker + json.split("\n").map(line => "    " + line).join("\n") + "\n";
+  const configmap = prefix + marker + json.split("\n").map(line => line ? "    " + line : "").join("\n") + "\n";
   return { "config/paseo.json": JSON.stringify(paseo, null, 2) + "\n", "configmap.yaml": configmap, "config/agent-policy.md": instructions };
 }
 

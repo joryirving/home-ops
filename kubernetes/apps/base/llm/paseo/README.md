@@ -40,7 +40,9 @@ Do not merge this file while a session is live. The merge restarts the Paseo pod
 
 ### Shared agent policy
 
-The source is [dotfiles](https://github.com/joryirving/dotfiles/tree/main/home/.chezmoitemplates). `policy-revision.txt` pins the exact commit. The daemon receives the canonical policy in `config/paseo.json`; OpenCode reads the shared policy, worker authority, review workflow and cluster Dispatch identity from `/etc/paseo/agent-policy.md`. Coordinator role prompts come from dotfiles; cluster models, providers and MCP settings remain local.
+The source is [dotfiles](https://github.com/joryirving/dotfiles/tree/main/home/.chezmoitemplates). `policy-revision.txt` pins the exact commit. The daemon receives the canonical policy in `config/paseo.json`; OpenCode's global config references `/etc/paseo/agent-policy.md` for the shared policy, worker authority, review workflow and cluster Dispatch identity. The generated coordinator prompts also include the review workflow and Dispatch identity inline, preserving those rules even if instruction discovery fails. Both copies are generated from the same sources. Cluster models, providers and MCP settings remain local.
+
+OpenCode 2.0.32's [config loader](https://github.com/anomalyco/opencode/blob/843a6c514e606b436a7fe713422ace0a93ad3d61/packages/core/src/config.ts#L272-L292) loads global config documents; its [instruction plugin](https://github.com/anomalyco/opencode/blob/843a6c514e606b436a7fe713422ace0a93ad3d61/packages/core/src/config/plugin/instruction.ts#L88-L140) collects instructions from config documents and reads absolute paths. The [upstream test](https://github.com/anomalyco/opencode/blob/843a6c514e606b436a7fe713422ace0a93ad3d61/packages/core/test/instruction-discovery.test.ts#L283-L342) exercises absolute configured paths. This is source-level evidence, not a live session test.
 
 The Paseo Policy workflow checks the generated files on PRs and proposes a synchronization PR when the upstream policy changes. It does not merge or deploy. To regenerate manually from a specific revision:
 
