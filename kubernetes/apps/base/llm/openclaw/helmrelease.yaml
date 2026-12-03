@@ -129,7 +129,7 @@ spec:
             # pod-CIDR peers). The image carries no deployment config of its own.
             image:
               repository: ghcr.io/joryirving/stackchan
-              tag: 0.2.0@sha256:683d610259bcb0dc370b1c4faa890162d6cd17584ea728bf3923a951e7e71afc
+              tag: 0.3.0@sha256:0262d7a8a04ceb90357101049c5025bbfca897c7ad6e690d52a5cb8be0291cb2
             env:
               TZ: *tz
               OPENAI_API_KEY:
@@ -141,6 +141,7 @@ spec:
               OPENAI_MODEL: openclaw/main
               OPENCLAW_SESSION_KEY: agent:main:miso-stackchan
               REQUEST_PREFIX: "[channel:voice]"
+              CONFIG_FILE: /etc/stackchan/config.yaml
               STT_BASE_URL: http://whisper.llm:8080/v1
               STT_API_KEY: "none"
               STT_MODEL: Systran/faster-whisper-small.en
@@ -151,6 +152,8 @@ spec:
               TTS_SAMPLE_RATE: "16000"
               INVOKE_TIMEOUT: "180"
               DEBUG: "true"
+              # Temporary controlled transcription diagnostics; remove after testing.
+              VOICE_RECORDER_ENABLED: "true"
             probes:
               liveness:
                 enabled: true
@@ -188,6 +191,19 @@ spec:
                 drop: ["ALL"]
               readOnlyRootFilesystem: true
     rawResources:
+      stackchan-config:
+        enabled: true
+        forceRename: openclaw-stackchan-config
+        manifest:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: openclaw-stackchan-config
+          data:
+            config.yaml: |
+              server:
+                wakewords: ["Miso", "miso", "MISO", "Me so", "me so", "ME SO"]
+                wakeword_timeout: 30.0
       openclaw-imageui-oidc:
         enabled: true
         forceRename: openclaw-imageui-oidc
@@ -340,6 +356,14 @@ spec:
               - path: /var/run/secrets/kubernetes.io/serviceaccount
       # Disposable SQLite state for the sidecar; OpenClaw owns conversation
       # persistence, so this does not need durable storage.
+      stackchan-config:
+        type: configMap
+        name: openclaw-stackchan-config
+        advancedMounts:
+          openclaw:
+            stackchan:
+              - path: /etc/stackchan
+                readOnly: true
       stackchan-data:
         type: emptyDir
         advancedMounts:
