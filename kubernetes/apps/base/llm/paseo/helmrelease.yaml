@@ -36,6 +36,25 @@ spec:
             image:
               repository: ghcr.io/joryirving/paseo
               tag: 0.18.2@sha256:94c731d2602132cdda9fbd4add18a6b74b099fae9cc6485d2d3d0262fefc94f5
+            args:
+              - /bin/bash
+              - -ec
+              - |
+                umask 077
+                install -m 600 /etc/paseo-source/{global.md,authority.md,workflow.md,coordinator.md,coordinator-local.md,paseo.json,opencode.json} /etc/paseo/
+                python3 - <<'PY'
+                import json
+                from pathlib import Path
+                root = Path("/etc/paseo")
+                for name in ("global.md", "authority.md", "workflow.md", "coordinator.md", "coordinator-local.md"):
+                    if not (root / name).read_text().strip():
+                        raise SystemExit(f"Empty policy file: {name}")
+                path = root / "paseo.json"
+                config = json.loads(path.read_text())
+                config["daemon"]["appendSystemPrompt"] = (root / "global.md").read_text()
+                path.write_text(json.dumps(config))
+                PY
+                exec /usr/local/bin/paseo-start
             env:
               TZ: America/Edmonton
               PASEO_LISTEN: 0.0.0.0:6767
@@ -109,18 +128,35 @@ spec:
               items:
                 - key: paseo.json
                   path: paseo.json
-                - key: agent-policy.md
-                  path: agent-policy.md
           - configMap:
               name: opencode-config
               items:
                 - key: opencode.json
                   path: opencode.json
+          - configMap:
+              name: paseo-policy
+              items:
+                - key: global.md
+                  path: global.md
+                - key: authority.md
+                  path: authority.md
+                - key: workflow.md
+                  path: workflow.md
+                - key: coordinator.md
+                  path: coordinator.md
+                - key: coordinator-local.md
+                  path: coordinator-local.md
+        advancedMounts:
+          paseo:
+            app:
+              - path: /etc/paseo-source
+                readOnly: true
+      rendered-config:
+        type: emptyDir
         advancedMounts:
           paseo:
             app:
               - path: /etc/paseo
-                readOnly: true
       tmp:
         type: emptyDir
         advancedMounts:

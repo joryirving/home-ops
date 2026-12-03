@@ -21,7 +21,7 @@ A disabled endpoint answers before authentication. While `daemon.mcp.enabled` is
 
 ## Configuration
 
-`config/paseo.json` becomes the `paseo-config` ConfigMap through the `configMapGenerator` in `kustomization.yaml`. The image entrypoint copies that file to `~/.paseo/config.json` on every container start, and the daemon reads only the copy in the home directory. A change therefore takes effect on the next start.
+`config/paseo.json` becomes the `paseo-config` ConfigMap through the `configMapGenerator` in `kustomization.yaml`. At startup, the container combines the base configuration with the pinned global policy in an emptyDir before the existing image entrypoint copies it to `~/.paseo/config.json`. A change therefore takes effect on the next start.
 
 ```json
 "daemon": {
@@ -40,18 +40,11 @@ Do not merge this file while a session is live. The merge restarts the Paseo pod
 
 ### Shared agent policy
 
-The source is [dotfiles](https://github.com/joryirving/dotfiles/tree/main/home/.chezmoitemplates). `policy-revision.txt` pins the exact commit. The daemon receives the canonical policy in `config/paseo.json`; OpenCode's global config references `/etc/paseo/agent-policy.md` for the shared policy, worker authority, review workflow and cluster Dispatch identity. The generated coordinator prompts also include the review workflow and Dispatch identity inline, preserving those rules even if instruction discovery fails. Both copies are generated from the same sources. Cluster models, providers and MCP settings remain local.
+The `paseo-dotfiles` GitRepository in `kubernetes/clusters/main/flux-instance/paseo-policy.yaml` pins dotfiles to a commit. A dedicated ArtifactGenerator copies five Markdown files and the policy Kustomization into an ExternalArtifact. Flux renders the `paseo-policy` ConfigMap before the Paseo application. The existing directory-discovered app generator is unchanged.
 
-OpenCode 2.0.32's [config loader](https://github.com/anomalyco/opencode/blob/843a6c514e606b436a7fe713422ace0a93ad3d61/packages/core/src/config.ts#L272-L292) loads global config documents; its [instruction plugin](https://github.com/anomalyco/opencode/blob/843a6c514e606b436a7fe713422ace0a93ad3d61/packages/core/src/config/plugin/instruction.ts#L88-L140) collects instructions from config documents and reads absolute paths. The [upstream test](https://github.com/anomalyco/opencode/blob/843a6c514e606b436a7fe713422ace0a93ad3d61/packages/core/test/instruction-discovery.test.ts#L283-L342) exercises absolute configured paths. This is source-level evidence, not a live session test.
+At startup, the container snapshots the projected policy and JSON files into `/etc/paseo`. Paseo receives the global policy in `daemon.appendSystemPrompt`. OpenCode uses its native `instructions` and `{file:...}` substitutions for the policy and coordinator roles; Dispatch identity remains inline in the cluster coordinator prompts. OpenCode 2.0.32 supports [file substitutions](https://github.com/anomalyco/opencode/blob/843a6c514e606b436a7fe713422ace0a93ad3d61/packages/core/src/config/variable.ts) and [absolute configured instruction paths](https://github.com/anomalyco/opencode/blob/843a6c514e606b436a7fe713422ace0a93ad3d61/packages/core/src/config/plugin/instruction.ts#L88-L140).
 
-The Paseo Policy workflow checks the generated files on PRs and proposes a synchronization PR when the upstream policy changes. It does not merge or deploy. To regenerate manually from a specific revision:
-
-```bash
-node .github/scripts/sync-paseo-policy.mjs --revision <dotfiles-commit-sha>
-node .github/scripts/sync-paseo-policy.mjs --check
-```
-
-Review the generated diff and merge only when no active Paseo sessions would be interrupted. Runtime reads only local mounted configuration; GitHub is required for synchronization and CI, not inference.
+To update the policy, change the GitRepository commit in a home-ops PR. No generated prompt copies, synchronization workflow, or runtime GitHub access are needed. Reloader will restart Paseo when the policy ConfigMap changes; merge only during an idle window.
 
 ## Authentication
 
