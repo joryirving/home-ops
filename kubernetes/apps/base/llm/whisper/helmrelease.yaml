@@ -12,7 +12,8 @@ spec:
         tag: 5.3.0
       url: oci://ghcr.io/bjw-s-labs/helm/app-template
   interval: 1h
-  dependsOn: []
+  dependsOn:
+    - name: llmkube
   values:
     defaultPodOptions:
       nodeSelector:
@@ -20,6 +21,8 @@ spec:
       resourceClaims:
         - name: gpu
           resourceClaimTemplateName: llama-intel-gpu
+      # root is required for the DRA adminAccess render node and LocalAI's
+      # root-owned runtime dirs; verified benchmark config. No privileged mode.
       securityContext:
         runAsUser: 0
         runAsGroup: 0
@@ -38,17 +41,28 @@ spec:
             image:
               repository: localai/localai
               tag: master-gpu-vulkan@sha256:41172729fc6b5357296068e1fd2dceb935c3159091b93b3d9bba88f954d86d29
+            # Model binary is checksum-verified; the Vulkan whisper backend, once
+            # installed onto the PVC, is checked against a pinned digest so
+            # upstream tag movement surfaces as a failed startup, not silent drift.
             command:
               - /bin/sh
               - -c
               - |
                 set -eu
+                cp /config/systran-model.yaml /models/systran-model.yaml
                 cp /config/whisper.yaml /models/whisper.yaml
                 if [ ! -f /models/ggml-small.en.bin ]; then
                   wget -q -O /models/ggml-small.en.bin.part \
                     https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin
+                  echo "c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d  /models/ggml-small.en.bin.part" | sha256sum -c -
                   mv /models/ggml-small.en.bin.part /models/ggml-small.en.bin
                 fi
+                if [ -f /models/backends/vulkan-whisper/metadata.json ]; then
+                  grep -q "${WHISPER_BACKEND_DIGEST}" /models/backends/vulkan-whisper/metadata.json || {
+                    echo "vulkan-whisper backend digest drift"; exit 1; }
+                fi
+            env:
+              WHISPER_BACKEND_DIGEST: sha256:23cfafbf43f0509aafda0613200bccf5980a83cca9d76204764487ed67a51f38
             securityContext:
               runAsUser: 0
               runAsGroup: 0
@@ -71,6 +85,10 @@ spec:
             image:
               repository: localai/localai
               tag: master-gpu-vulkan@sha256:41172729fc6b5357296068e1fd2dceb935c3159091b93b3d9bba88f954d86d29
+            env:
+              LOCALAI_BACKENDS_PATH: /models/backends
+              LOCALAI_EXTERNAL_BACKENDS: vulkan-whisper
+              LOCALAI_AUTO_UPGRADE_BACKENDS: "false"
             resources:
               claims:
                 - name: gpu
