@@ -141,6 +141,7 @@ spec:
               OPENAI_MODEL: openclaw/main
               OPENCLAW_SESSION_KEY: agent:main:miso-stackchan
               REQUEST_PREFIX: "[channel:voice]"
+              CONFIG_FILE: /etc/stackchan/config.yaml
               STT_BASE_URL: http://whisper.llm:8080/v1
               STT_API_KEY: "none"
               STT_MODEL: Systran/faster-whisper-small.en
@@ -190,6 +191,19 @@ spec:
                 drop: ["ALL"]
               readOnlyRootFilesystem: true
     rawResources:
+      stackchan-config:
+        enabled: true
+        forceRename: openclaw-stackchan-config
+        manifest:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: openclaw-stackchan-config
+          data:
+            config.yaml: |
+              server:
+                wakewords: ["Miso", "miso", "MISO"]
+                wakeword_timeout: 30.0
       openclaw-imageui-oidc:
         enabled: true
         forceRename: openclaw-imageui-oidc
@@ -342,6 +356,14 @@ spec:
               - path: /var/run/secrets/kubernetes.io/serviceaccount
       # Disposable SQLite state for the sidecar; OpenClaw owns conversation
       # persistence, so this does not need durable storage.
+      stackchan-config:
+        type: configMap
+        name: openclaw-stackchan-config
+        advancedMounts:
+          openclaw:
+            stackchan:
+              - path: /etc/stackchan
+                readOnly: true
       stackchan-data:
         type: emptyDir
         advancedMounts:
