@@ -1,0 +1,41 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/source.toolkit.fluxcd.io/gitrepository_v1.json
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: paseo-dotfiles
+spec:
+  interval: 1h
+  ref:
+    commit: fa79e6d4e63a75b6ad8b5f5045dd151ae80d3805
+  url: https://github.com/joryirving/dotfiles
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/source.extensions.fluxcd.io/artifactgenerator_v1beta1.json
+apiVersion: source.extensions.fluxcd.io/v1beta1
+kind: ArtifactGenerator
+metadata:
+  name: paseo-policy
+spec:
+  sources:
+    - alias: repo
+      kind: GitRepository
+      name: flux-system
+    - alias: dotfiles
+      kind: GitRepository
+      name: paseo-dotfiles
+  artifacts:
+    - name: paseo-policy
+      originRevision: "@dotfiles"
+      copy:
+        - from: "@repo/kubernetes/apps/base/llm/paseo/policy/kustomization.yaml"
+          to: "@artifact/kubernetes/apps/base/llm/paseo/policy/kustomization.yaml"
+        - from: "@dotfiles/home/.chezmoitemplates/paseo-daemon-system-prompt.md"
+          to: "@artifact/kubernetes/apps/base/llm/paseo/policy/global.md"
+        - from: "@dotfiles/home/.chezmoitemplates/shared/agent-authority.md"
+          to: "@artifact/kubernetes/apps/base/llm/paseo/policy/authority.md"
+        - from: "@dotfiles/home/.chezmoitemplates/shared/agent-coordinator-workflow.md"
+          to: "@artifact/kubernetes/apps/base/llm/paseo/policy/workflow.md"
+        - from: "@dotfiles/home/.chezmoitemplates/opencode-coordinator-prompt.md.tmpl"
+          to: "@artifact/kubernetes/apps/base/llm/paseo/policy/coordinator.md"
+        - from: "@dotfiles/home/.chezmoitemplates/opencode-coordinator-local-prompt.md.tmpl"
+          to: "@artifact/kubernetes/apps/base/llm/paseo/policy/coordinator-local.md"

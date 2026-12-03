@@ -21,7 +21,7 @@ A disabled endpoint answers before authentication. While `daemon.mcp.enabled` is
 
 ## Configuration
 
-`config/paseo.json` becomes the `paseo-config` ConfigMap through the `configMapGenerator` in `kustomization.yaml`. The image entrypoint copies that file to `~/.paseo/config.json` on every container start, and the daemon reads only the copy in the home directory. A change therefore takes effect on the next start.
+`config/paseo.json` becomes the `paseo-config` ConfigMap through the `configMapGenerator` in `kustomization.yaml`. At startup, the container combines the base configuration with the pinned global policy in an emptyDir before the existing image entrypoint copies it to `~/.paseo/config.json`. A change therefore takes effect on the next start.
 
 ```json
 "daemon": {
@@ -37,6 +37,14 @@ Disabling injection is a convenience switch, not an access control. It only stop
 Reloader watches the ConfigMap. The pod template holds the annotation `reloader.stakater.com/auto: "true"` and Reloader already injects the checksum env `STAKATER_PASEO_CONFIG_CONFIGMAP`, so a content change rolls the Deployment.
 
 Do not merge this file while a session is live. The merge restarts the Paseo pod, and the restart ends every active session. Get an explicit go-ahead first.
+
+### Shared agent policy
+
+The `paseo-dotfiles` GitRepository in `kubernetes/clusters/main/flux-instance/paseo-policy.yaml` pins dotfiles to a commit. A dedicated ArtifactGenerator copies five Markdown files and the policy Kustomization into an ExternalArtifact. Flux renders the `paseo-policy` ConfigMap before the Paseo application. The existing directory-discovered app generator is unchanged.
+
+At startup, the container snapshots the projected policy and JSON files into `/etc/paseo`. Paseo receives the global policy in `daemon.appendSystemPrompt`. OpenCode uses its native `instructions` and `{file:...}` substitutions for the policy and coordinator roles; Dispatch identity remains inline in the cluster coordinator prompts. OpenCode 2.0.32 supports [file substitutions](https://github.com/anomalyco/opencode/blob/843a6c514e606b436a7fe713422ace0a93ad3d61/packages/core/src/config/variable.ts) and [absolute configured instruction paths](https://github.com/anomalyco/opencode/blob/843a6c514e606b436a7fe713422ace0a93ad3d61/packages/core/src/config/plugin/instruction.ts#L88-L140).
+
+To update the policy, change the GitRepository commit in a home-ops PR. No generated prompt copies, synchronization workflow, or runtime GitHub access are needed. Reloader will restart Paseo when the policy ConfigMap changes; merge only during an idle window.
 
 ## Authentication
 
