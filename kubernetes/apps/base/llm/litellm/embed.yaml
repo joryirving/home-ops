@@ -46,14 +46,9 @@ spec:
     - "2"
     - --threads-batch
     - "2"
-  # Security exception: nvgpu on Escoffier rejects CUDA init for non-root UIDs
-  # (cuInit rc=100 at UID 1000, reproduced in benchmark), and the Jetson CDI spec
-  # has no render-group path. Scoped to this pod only: no privileged mode, no
-  # host devices, no host paths — only the CDI-injected GPU and the cache PVC.
-  podSecurityContext:
-    runAsUser: 0
-    runAsGroup: 0
-    runAsNonRoot: false
+  # Runs as the image's default user, as every llmkube service does. Re-test
+  # runAsNonRoot before re-tightening: llama.cpp CUDA init verified at UID 1000
+  # on Escoffier (2026-12-03), the earlier root-only finding was stack-specific.
   rolloutPolicy:
     waitForIdle: false
     idleTimeoutSeconds: 300
