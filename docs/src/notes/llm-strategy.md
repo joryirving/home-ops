@@ -80,9 +80,9 @@ MTP proposes several tokens before the main model verifies them.
 | `embed` | Intel GPU, one replica | Qwen3-Embedding-0.6B Q8_0 | 4096 via LiteLLM; 32768 engine context | Embeddings for memini and toolhive |
 | `rerank` | Intel GPU, one replica | Qwen3-Reranker-0.6B Q8_0 | 8192 engine context | memini reranking |
 
-The The four utility engine slots limit simultaneous inference at the server. They are not a global LiteLLM admission limit. The input and output limits share each slot's context.
+The four utility engine slots limit simultaneous inference at the server. They are not a global LiteLLM admission limit. The input and output limits share each slot's context.
 
-3090 hosts `qwen3-8-flash-next-strata` with UD-IQ4_XS and a 307200-token context.
+The 3090 hosts `qwen3-8-flash-next-strata` with UD-IQ4_XS and a 307200-token context.
 The former `nvidia` ModelPool and ModelRouter — 27B/muse swapping through `nvidia-router-proxy` —
 were retired when Flash-Next took over all local traffic on 2026-11-08; no swapping happens any more.
 See [Shared local inference](coding-loop.md#shared-local-inference) for operations.
