@@ -1,0 +1,31 @@
+---
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMModel
+metadata:
+  name: qwen4-35b-strata
+  labels:
+    litellm.home-operations.com/managed-by: flux
+spec:
+  modelName: qwen4-35b
+  proxyRef: litellm
+  params:
+    model: openai/qwen4-35b-a3b-ud-iq4_xs
+    apiBase: http://qwen4-35b-strata.llm.svc.cluster.local:8080/v1
+    apiKey: sk-llmkube-noauth
+    additional:
+      temperature: 1.0
+      top_p: 0.95
+      top_k: 20
+      order: 1
+      max_parallel_requests: 4
+      tpm: 10000000
+      rpm: 10000
+  info:
+    mode: chat
+    maxInputTokens: 229376
+    maxOutputTokens: 16384
+    supportsFunctionCalling: true
+    supportsVision: false
+    extra:
+      allowed_fails_policy:
+        RateLimitErrorAllowedFails: 10000
