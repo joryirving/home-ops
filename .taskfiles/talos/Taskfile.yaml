@@ -185,13 +185,18 @@ tasks:
       - which jq minijinja-cli op talosctl
 
   upgrade-node:
-    desc: Upgrade Talos on a single node [CLUSTER=main] [NODE=required] [FORCE_UPGRADE=false]
+    desc: Upgrade Talos on a single node [CLUSTER=main] [NODE=required] [IMAGE=node installer] [FORCE_UPGRADE=false]
     cmds:
       - talosctl --talosconfig {{.TALOS_DIR}}/talosconfig --nodes {{.NODE}} upgrade --image={{.TALOS_IMAGE}} --timeout=10m {{if eq .FORCE_UPGRADE "true"}}--drain=false --wait=false{{end}}
     vars:
       FORCE_UPGRADE: '{{.FORCE_UPGRADE | default "false"}}'
+      IMAGE: '{{.IMAGE | default ""}}'
       TALOS_IMAGE:
         sh: |-
+          if [ -n '{{.IMAGE}}' ]; then
+            echo '{{.IMAGE}}'
+            exit 0
+          fi
           talosctl --talosconfig {{.TALOS_DIR}}/talosconfig --nodes {{.NODE}} get machineconfig --output=jsonpath='{.spec}' \
             | yq eval-all --exit-status --no-doc '[select(.kind == "UnattendedInstallConfig") | .installer.image] | .[0]'
     requires:

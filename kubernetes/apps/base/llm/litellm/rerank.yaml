@@ -12,14 +12,12 @@ spec:
   format: gguf
   quantization: Q8_0
   hardware:
-    accelerator: intel
+    accelerator: cuda
     gpu:
       enabled: true
-      vendor: intel
+      vendor: nvidia
+      count: 1
       layers: 99
-      resourceClaims:
-        - name: gpu
-          resourceClaimTemplateName: llama-intel-gpu
 ---
 apiVersion: inference.llmkube.dev/v1alpha1
 kind: InferenceService
@@ -28,7 +26,7 @@ metadata:
 spec:
   modelRef: rerank
   runtime: llamacpp
-  image: ghcr.io/ggml-org/llama.cpp:server-vulkan@sha256:69f081ddb9be13f4ec918b40855ddc012e68f154efb094353d1cef0a5d3a274b
+  image: ghcr.io/ggml-org/llama.cpp:server-cuda@sha256:0d2f627f18c138581eb4d9e08b755549221f6062ee2c88a9a456c6b70c29f3dd
   mode: rerank
   contextSize: 8192
   parallelSlots: 2
@@ -50,16 +48,17 @@ spec:
   replicas: 1
   priority: high
   nodeSelector:
-    topology.kubernetes.io/gpus: intel
+    accelerator: jetson-orin
   tolerations:
     - key: llm-workload
       operator: Exists
       effect: NoSchedule
   resources:
     cpu: "2"
-    memory: 8Gi
+    memory: 2Gi
+    memoryLimit: 4Gi
   modelCache:
-    claimName: llmkube-layla-cache
+    claimName: llmkube-escoffier-cache
   endpoint:
     port: 8080
     type: ClusterIP
