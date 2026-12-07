@@ -14,7 +14,6 @@
 - [Certs](./notes/certs.md)
 - [Coding loop](./notes/coding-loop.md)
 - [LLM strategy](./notes/llm-strategy.md)
-- [Heterogeneous inference rollout](./notes/heterogeneous-inference-rollout.md)
 - [Tool servers (ToolHive)](./notes/tool-servers.md)
 - [PiKVM](./notes/pikvm.md)
 - [Planned cluster shutdown](./notes/planned-cluster-shutdown.md)
