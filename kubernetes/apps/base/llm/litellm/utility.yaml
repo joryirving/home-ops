@@ -21,7 +21,7 @@ metadata:
 spec:
   modelRef: utility
   runtime: llamacpp
-  image: ghcr.io/ggml-org/llama.cpp:server-vulkan@sha256:03f40a5a8ad74c8e6e477db85b7a8688ec8a1d53e3a188fb7751dc0366554e13
+  image: ghcr.io/ggml-org/llama.cpp:server-intel@sha256:43c3422d46ee8e4e2f42b559067fcaf695f5be957904ddb750eac0172d02e80d
   extraArgs:
     - --cont-batching
     - --flash-attn
@@ -38,10 +38,10 @@ spec:
     - "4"
     - --threads-batch
     - "4"
-  contextSize: 32768
-  parallelSlots: 2
-  batchSize: 2048
-  uBatchSize: 2048
+  contextSize: 131072
+  parallelSlots: 4
+  batchSize: 512
+  uBatchSize: 512
   rolloutPolicy:
     waitForIdle: true
     idleTimeoutSeconds: 86400
@@ -57,8 +57,8 @@ spec:
     privileged: true
   resources:
     cpu: "4"
-    memory: 10Gi
-    memoryLimit: 12Gi
+    memory: 12Gi
+    memoryLimit: 24Gi
   modelCache:
     claimName: llmkube-layla-cache
   extraVolumes:
