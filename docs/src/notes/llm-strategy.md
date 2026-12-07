@@ -76,9 +76,11 @@ MTP proposes several tokens before the main model verifies them.
 | --- | --- | --- | --- | --- |
 | `qwen3.8-flash-next` | Strix Halo (Gufo, two sessions) + 3090 (Strata, two slots) | Qwen3.8-Flash-Next UD-Q4_K_XL (Strix) and UD-IQ4_XS (3090), shared Q8_0 MTP head, BF16 vision projector | 307200 shared engine budget (both engines, YaRN past 262144); LiteLLM group input 271360, output 32768 | Local reasoning, coding, vision, tools, Courier coordinator |
 | `qwen3.8-flash-next-chat` | Same deployments | Same weights, thinking disabled | Same | Non-thinking vision and heartbeat requests |
-| `utility` | Intel GPU, one replica; llama.cpp Vulkan, two slots | Qwen3.5-4B UD-Q4_K_XL | 32768 engine context; LiteLLM input 12288, output 8192 | OpenClaw utility tasks; thinking disabled |
+| `utility` | Layla Intel GPU, one replica; llama.cpp SYCL, four slots | Qwen3.5-4B UD-Q4_K_XL | 131072 engine context, 32768 per slot; LiteLLM input 24576, output 8192 | OpenClaw utility tasks; thinking disabled |
 | `embed` | Intel GPU, one replica | Qwen3-Embedding-0.6B Q8_0 | 4096 via LiteLLM; 32768 engine context | Embeddings for memini and toolhive |
 | `rerank` | Intel GPU, one replica | Qwen3-Reranker-0.6B Q8_0 | 8192 engine context | memini reranking |
+
+The four utility engine slots limit simultaneous inference at the server. They are not a global LiteLLM admission limit. The input and output limits share each slot's context.
 
 The 3090 hosts `qwen3-8-flash-next-strata` with UD-IQ4_XS and a 307200-token context.
 The former `nvidia` ModelPool and ModelRouter — 27B/muse swapping through `nvidia-router-proxy` —
