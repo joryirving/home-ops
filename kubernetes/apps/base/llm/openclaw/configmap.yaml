@@ -27,8 +27,9 @@ data:
             ]
           },
           imageModel: {
-            primary: "litellm/qwen3.8-flash-next-chat",
+            primary: "litellm/qwen4-35b",
             fallbacks: [
+              "litellm/qwen3.8-flash-next",
               "litellm/glm-5.3-flash",
               "minimax/MiniMax-M3.1-Flash",
             ]
@@ -84,9 +85,9 @@ data:
           maxConcurrent: 4,
           subagents: {
             model: {
-              primary: "litellm/qwen3.8-flash-next",
+              primary: "litellm/qwen4-35b",
               fallbacks: [
-                "litellm/qwen4-35b",
+                "litellm/qwen3.8-flash-next",
               ],
             },
             archiveAfterMinutes: 120,
@@ -159,12 +160,11 @@ data:
             workspace: "/home/node/.openclaw/workspace-sage",
             agentDir: "/home/node/.openclaw/agents/sage/agent",
             tools: { allow: ["decision_evaluate", "message", "web_fetch", "web_search", "view_image", "chart_generate", "youtube_tldw", "reddit_thread", "facebook_listing", "sage_runtime_status", "sage_office_temperature", "sage_reference_remember", "sage_selfie", "skill_workshop", "memory_recall", "memory_list"] },
-            thinkingDefault: "off", // qwen3.8-flash-next-chat is the nonthinking variant, thinking drops the `-chat` suffix.
+            thinkingDefault: "off", // Sage stays non-thinking; qwen4-35b is a reasoning model but runs with thinking off here.
             model: {
-              primary: "litellm/qwen3.8-flash-next-chat",
+              primary: "litellm/qwen4-35b",
               fallbacks: [
                 "litellm/qwen3.8-flash-next",
-                "litellm/qwen4-35b",
               ],
             },
             identity: {
@@ -400,8 +400,8 @@ data:
             hooks: {
               allowConversationAccess: true,
             },
-            llm: { allowModelOverride: true, allowedModels: [ "litellm/qwen3.8-flash-next-chat" ], },
-            subagent: { allowModelOverride: true, allowedModels: [ "litellm/qwen3.8-flash-next-chat" ], },
+            llm: { allowModelOverride: true, allowedModels: [ "litellm/qwen3.8-flash-next-chat", "litellm/qwen4-35b" ], },
+            subagent: { allowModelOverride: true, allowedModels: [ "litellm/qwen3.8-flash-next-chat", "litellm/qwen4-35b" ], },
             config: {
               contextThreshold: 0.75,
               contextThresholdOverrides: [
@@ -415,10 +415,15 @@ data:
                   match: { model: "litellm/qwen3.8-flash-next-chat" },
                   contextThreshold: 0.50,
                 },
+                {
+                  name: "qwen4-family-safe",
+                  match: { model: "litellm/qwen4-35b" },
+                  contextThreshold: 0.50,
+                },
 
               ],
               delegationTimeoutMs: 1000000,
-              expansionModel: "litellm/qwen3.8-flash-next-chat",
+              expansionModel: "litellm/qwen4-35b",
               freshTailCount: 64,
               freshTailMaxTokens: 24000,
               ignoreSessionPatterns: [
@@ -436,7 +441,7 @@ data:
               pruneHeartbeatOk: true,
               skipStatelessSessions: true,
               statelessSessionPatterns: [ "agent:*:subagent:**" ],
-              summaryModel: "litellm/qwen3.8-flash-next-chat",
+              summaryModel: "litellm/qwen4-35b",
               summaryTimeoutMs: 1000000,
               sweepDeadlineMs: 300000,
               compactUntilUnderDeadlineMs: 600000,
