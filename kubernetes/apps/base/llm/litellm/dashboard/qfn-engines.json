@@ -95,7 +95,7 @@
           "refId": "A"
         }
       ],
-      "title": "Gufo prefill tok/s",
+      "title": "QFN Gufo prefill tok/s",
       "type": "stat"
     },
     {
@@ -158,7 +158,7 @@
           "refId": "A"
         }
       ],
-      "title": "Gufo decode tok/s",
+      "title": "QFN Gufo decode tok/s",
       "type": "stat"
     },
     {
@@ -215,13 +215,13 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(strata:live_prefill_tok_s_mean{model=\"qwen3-8-flash-next-strata\"})",
+          "expr": "max(strata:live_prefill_tok_s_mean{model=\"qwen4-35b-strata\"})",
           "instant": true,
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "Strata prefill tok/s",
+      "title": "Qwen4 Strata prefill tok/s",
       "type": "stat"
     },
     {
@@ -278,13 +278,13 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(vllm:generation_tokens_total{model=\"qwen3-8-flash-next-strata\"}[5m]))",
+          "expr": "sum(rate(vllm:generation_tokens_total{model=\"qwen4-35b-strata\"}[5m]))",
           "instant": true,
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "Strata output tok/s (5m)",
+      "title": "Qwen4 Strata output tok/s (5m)",
       "type": "stat"
     },
     {
@@ -347,7 +347,7 @@
           "refId": "A"
         }
       ],
-      "title": "Gufo prefill peak tok/s",
+      "title": "QFN Gufo prefill peak tok/s",
       "type": "stat"
     },
     {
@@ -410,7 +410,7 @@
           "refId": "A"
         }
       ],
-      "title": "Gufo decode peak tok/s",
+      "title": "QFN Gufo decode peak tok/s",
       "type": "stat"
     },
     {
@@ -467,13 +467,13 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max_over_time(strata:live_prefill_tok_s_mean{model=\"qwen3-8-flash-next-strata\"}[${__range}:30s])",
+          "expr": "max_over_time(strata:live_prefill_tok_s_mean{model=\"qwen4-35b-strata\"}[${__range}:30s])",
           "instant": true,
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "Strata prefill peak tok/s",
+      "title": "Qwen4 Strata prefill peak tok/s",
       "type": "stat"
     },
     {
@@ -530,13 +530,13 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max_over_time((sum(rate(vllm:generation_tokens_total{model=\"qwen3-8-flash-next-strata\"}[5m])))[${__range}:30s])",
+          "expr": "max_over_time((sum(rate(vllm:generation_tokens_total{model=\"qwen4-35b-strata\"}[5m])))[${__range}:30s])",
           "instant": true,
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "Strata output peak tok/s (5m)",
+      "title": "Qwen4 Strata output peak tok/s (5m)",
       "type": "stat"
     },
     {
@@ -621,7 +621,7 @@
           "legendFormat": ""
         }
       ],
-      "title": "Gufo lanes busy",
+      "title": "QFN Gufo lanes busy",
       "type": "stat",
       "description": "In-flight requests on Gufo (llamacpp:requests_processing)."
     },
@@ -687,14 +687,14 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(strata:live_slots{model=\"qwen3-8-flash-next-strata\", state!=\"idle\"})",
+          "expr": "sum(strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"})",
           "instant": true,
           "range": false,
           "refId": "A",
           "legendFormat": ""
         }
       ],
-      "title": "Strata lanes busy",
+      "title": "Qwen4 Strata lanes busy",
       "type": "stat",
       "description": "Slots in any non-idle state on Strata (reading = prefill, decoding = decode)."
     },
@@ -752,14 +752,14 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(strata:live_slots{model=\"qwen3-8-flash-next-strata\", state=\"reading\"})",
+          "expr": "sum(strata:live_slots{model=\"qwen4-35b-strata\", state=\"reading\"})",
           "instant": true,
           "range": false,
           "refId": "A",
           "legendFormat": ""
         }
       ],
-      "title": "Strata prefilling",
+      "title": "Qwen4 Strata prefilling",
       "type": "stat",
       "description": "Slots currently reading a prompt (prefill), not decoding."
     },
@@ -830,7 +830,7 @@
           "legendFormat": ""
         }
       ],
-      "title": "Gufo queued",
+      "title": "QFN Gufo queued",
       "type": "stat",
       "description": "Requests accepted but waiting for a free Gufo slot (llamacpp:requests_deferred)."
     },
@@ -895,7 +895,7 @@
       ],
       "title": "Proxy in-flight",
       "type": "stat",
-      "description": "All requests in flight across the three LiteLLM replicas, not just QFN."
+      "description": "All requests in flight across the three LiteLLM replicas, not just the local engines."
     },
     {
       "datasource": {
@@ -959,16 +959,16 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"}) / clamp_min(sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"}) + sum(strata:live_slots{model=\"qwen3-8-flash-next-strata\", state!=\"idle\"}), 1)",
+          "expr": "100 * sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"}) / clamp_min(sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"}) + sum(strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"}), 1)",
           "instant": true,
           "range": false,
           "refId": "A",
           "legendFormat": ""
         }
       ],
-      "title": "Gufo share of busy lanes",
+      "title": "QFN Gufo share of busy lanes",
       "type": "stat",
-      "description": "Of the lanes currently busy, how many are on Gufo. 50% is even, 100% means Strata is idle."
+      "description": "Of the lanes currently busy, how many are on Gufo. 50% is even, 100% means the Qwen4 engine is idle."
     },
     {
       "collapsed": false,
@@ -988,7 +988,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Busy lanes per engine over time. With 4 lanes total, both lines at 2 is full saturation.",
+      "description": "Busy lanes per engine over time. With 6 lanes total (2 Gufo + 4 Qwen4), full saturation is 2 on Gufo and 4 on Qwen4.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1070,18 +1070,18 @@
           "instant": false,
           "range": true,
           "refId": "A",
-          "legendFormat": "Gufo"
+          "legendFormat": "QFN Gufo"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(strata:live_slots{model=\"qwen3-8-flash-next-strata\", state!=\"idle\"})",
+          "expr": "sum(strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"})",
           "instant": false,
           "range": true,
           "refId": "B",
-          "legendFormat": "Strata"
+          "legendFormat": "Qwen4 Strata"
         }
       ],
       "title": "In flight by engine",
@@ -1167,14 +1167,14 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (state) (strata:live_slots{model=\"qwen3-8-flash-next-strata\"})",
+          "expr": "sum by (state) (strata:live_slots{model=\"qwen4-35b-strata\"})",
           "instant": false,
           "range": true,
           "refId": "A",
           "legendFormat": "{{state}}"
         }
       ],
-      "title": "Strata slot states",
+      "title": "Qwen4 Strata slot states",
       "type": "timeseries"
     },
     {
@@ -1261,14 +1261,14 @@
           "instant": false,
           "range": true,
           "refId": "A",
-          "legendFormat": "Gufo deferred"
+          "legendFormat": "QFN Gufo deferred"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "clamp_min(sum(litellm_in_flight_requests) - sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"}) - sum(strata:live_slots{model=\"qwen3-8-flash-next-strata\", state!=\"idle\"}), 0)",
+          "expr": "clamp_min(sum(litellm_in_flight_requests) - sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"}) - sum(strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"}), 0)",
           "instant": false,
           "range": true,
           "refId": "B",
@@ -1369,7 +1369,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"}) + sum(strata:live_slots{model=\"qwen3-8-flash-next-strata\", state!=\"idle\"})",
+          "expr": "sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"}) + sum(strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"})",
           "instant": false,
           "range": true,
           "refId": "B",
@@ -1479,18 +1479,18 @@
           "instant": false,
           "range": true,
           "refId": "A",
-          "legendFormat": "Gufo"
+          "legendFormat": "QFN Gufo"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(vllm:generation_tokens_total{model=\"qwen3-8-flash-next-strata\"}[5m]))",
+          "expr": "sum(rate(vllm:generation_tokens_total{model=\"qwen4-35b-strata\"}[5m]))",
           "instant": false,
           "range": true,
           "refId": "B",
-          "legendFormat": "Strata"
+          "legendFormat": "Qwen4 Strata"
         }
       ],
       "title": "Decode throughput",
@@ -1583,18 +1583,18 @@
           "instant": false,
           "range": true,
           "refId": "A",
-          "legendFormat": "Gufo"
+          "legendFormat": "QFN Gufo"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "strata:live_prefill_tok_s_mean{model=\"qwen3-8-flash-next-strata\"}",
+          "expr": "strata:live_prefill_tok_s_mean{model=\"qwen4-35b-strata\"}",
           "instant": false,
           "range": true,
           "refId": "B",
-          "legendFormat": "Strata"
+          "legendFormat": "Qwen4 Strata"
         }
       ],
       "title": "Prefill throughput (fresh tokens)",
@@ -1605,7 +1605,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Proxy-side TTFT for the groups that share these engines. Litellm does not label TTFT by api_base, so this is per group, not per engine.",
+      "description": "Proxy-side TTFT for the local model groups. Litellm does not label TTFT by api_base, so this is per group, not per engine.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1680,7 +1680,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.5, sum by (le, model_group) (rate(litellm_llm_api_time_to_first_token_metric_bucket{model_group=~\"qwen3.8-flash-next\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.5, sum by (le, model_group) (rate(litellm_llm_api_time_to_first_token_metric_bucket{model_group=~\"qwen3.8-flash-next|qwen4-35b\"}[$__rate_interval])))",
           "instant": false,
           "range": true,
           "refId": "A",
@@ -1691,7 +1691,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, model_group) (rate(litellm_llm_api_time_to_first_token_metric_bucket{model_group=~\"qwen3.8-flash-next\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, model_group) (rate(litellm_llm_api_time_to_first_token_metric_bucket{model_group=~\"qwen3.8-flash-next|qwen4-35b\"}[$__rate_interval])))",
           "instant": false,
           "range": true,
           "refId": "B",
@@ -1801,7 +1801,7 @@
           "legendFormat": "KV used"
         }
       ],
-      "title": "Gufo KV cache usage",
+      "title": "QFN Gufo KV cache usage",
       "type": "timeseries"
     },
     {
@@ -1884,7 +1884,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "strata:live_prompt_read{model=\"qwen3-8-flash-next-strata\"}",
+          "expr": "strata:live_prompt_read{model=\"qwen4-35b-strata\"}",
           "instant": false,
           "range": true,
           "refId": "A",
@@ -1895,14 +1895,14 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "strata:engine_max_context{model=\"qwen3-8-flash-next-strata\"}",
+          "expr": "strata:engine_max_context{model=\"qwen4-35b-strata\"}",
           "instant": false,
           "range": true,
           "refId": "B",
-          "legendFormat": "engine max context (307k)"
+          "legendFormat": "engine max context (262k)"
         }
       ],
-      "title": "Strata prompt size vs engine context",
+      "title": "Qwen4 Strata prompt size vs engine context",
       "type": "timeseries"
     },
     {
@@ -1989,18 +1989,18 @@
           "instant": false,
           "range": true,
           "refId": "A",
-          "legendFormat": "Gufo"
+          "legendFormat": "QFN Gufo"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * strata:last_hit_rate{model=\"qwen3-8-flash-next-strata\"}",
+          "expr": "100 * strata:last_hit_rate{model=\"qwen4-35b-strata\"}",
           "instant": false,
           "range": true,
           "refId": "B",
-          "legendFormat": "Strata (last request)"
+          "legendFormat": "Qwen4 Strata (last request)"
         }
       ],
       "title": "Prompt cache hit rate",
@@ -2073,7 +2073,7 @@
           "instant": false,
           "range": true,
           "refId": "A",
-          "legendFormat": "Gufo"
+          "legendFormat": "QFN Gufo"
         }
       ],
       "title": "Cache reuse tok/s (not throughput)",
@@ -2248,11 +2248,29 @@
           "range": false,
           "refId": "C",
           "legendFormat": "generated"
+        },
+        {
+          "refId": "D",
+          "expr": "sum(increase(vllm:prompt_tokens_total{model=\"qwen4-35b-strata\"}[24h]))",
+          "legendFormat": "qwen4 prompt",
+          "range": false
+        },
+        {
+          "refId": "E",
+          "expr": "sum(increase(vllm:prefix_cache_hits_total{model=\"qwen4-35b-strata\"}[24h]))",
+          "legendFormat": "qwen4 prefix hits",
+          "range": false
+        },
+        {
+          "refId": "F",
+          "expr": "sum(increase(vllm:generation_tokens_total{model=\"qwen4-35b-strata\"}[24h]))",
+          "legendFormat": "qwen4 generated",
+          "range": false
         }
       ],
-      "title": "Gufo tokens, 24h",
+      "title": "Tokens, 24h (per engine)",
       "type": "stat",
-      "description": "Engine-side token counters for Gufo. Strata does not export token totals, so these are Gufo only."
+      "description": "Engine-side token counters: Gufo llamacpp counters and Qwen4 vllm counters over 24h. Gufo cached counts reuse; Qwen4 prefix hits are its cache reuse."
     },
     {
       "datasource": {
@@ -2306,7 +2324,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(litellm_input_tokens_metric_total{requested_model=~\"qwen3.8-flash-next\"}[24h]))",
+          "expr": "sum(increase(litellm_input_tokens_metric_total{requested_model=~\"qwen3.8-flash-next|qwen4-35b\"}[24h]))",
           "instant": true,
           "range": false,
           "refId": "A",
@@ -2317,7 +2335,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(litellm_output_tokens_metric_total{requested_model=~\"qwen3.8-flash-next\"}[24h]))",
+          "expr": "sum(increase(litellm_output_tokens_metric_total{requested_model=~\"qwen3.8-flash-next|qwen4-35b\"}[24h]))",
           "instant": true,
           "range": false,
           "refId": "B",
@@ -2326,7 +2344,7 @@
       ],
       "title": "Group tokens, 24h (proxy)",
       "type": "stat",
-      "description": "Token volume through the QFN groups as counted by the proxy. Covers both engines together."
+      "description": "Token volume through the local model groups as counted by the proxy. Covers both engines together."
     },
     {
       "datasource": {
@@ -2509,22 +2527,22 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * strata:gpu_util{model=\"qwen3-8-flash-next-strata\"}",
+          "expr": "100 * strata:gpu_util{model=\"qwen4-35b-strata\"}",
           "instant": false,
           "range": true,
           "refId": "A",
-          "legendFormat": "Strata util %"
+          "legendFormat": "Qwen4 Strata util %"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * strata:gpu_mem_used_bytes{model=\"qwen3-8-flash-next-strata\"} / clamp_min(strata:gpu_mem_total_bytes{model=\"qwen3-8-flash-next-strata\"}, 1)",
+          "expr": "100 * strata:gpu_mem_used_bytes{model=\"qwen4-35b-strata\"} / clamp_min(strata:gpu_mem_total_bytes{model=\"qwen4-35b-strata\"}, 1)",
           "instant": false,
           "range": true,
           "refId": "B",
-          "legendFormat": "Strata GPU mem %"
+          "legendFormat": "Qwen4 Strata GPU mem %"
         },
         {
           "datasource": {
@@ -2535,7 +2553,7 @@
           "instant": false,
           "range": true,
           "refId": "C",
-          "legendFormat": "Gufo util %"
+          "legendFormat": "QFN Gufo util %"
         }
       ],
       "title": "GPU utilisation and memory",
@@ -2567,7 +2585,7 @@
     "to": "now"
   },
   "timezone": "browser",
-  "title": "QFN engines (Gufo + Strata)",
+  "title": "Local engines (QFN Gufo + Qwen4 Strata)",
   "uid": "qfn-engines",
   "version": 1
 }
