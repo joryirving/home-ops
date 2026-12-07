@@ -63,12 +63,12 @@ data:
           "model": "litellm-anthropic/MiniMax-M3.1-Flash"
         },
         "agentic-local": {
-          "description": "Local sub-agent role (Qwen4-35B, 245760 context, text-only): bounded implementation and reconnaissance. Shared four-slot pool; conservative ceiling of two workers per run. Slots are shared, not reserved.",
+          "description": "Local sub-agent role (Qwen4-35B, 245760 context, vision-capable CPU reader): bounded implementation and reconnaissance. Image reads slow concurrent text; route bulk image work to vision lanes. Shared four-slot pool; conservative ceiling of two workers per run. Slots are shared, not reserved.",
           "mode": "subagent",
           "model": "litellm/qwen4-35b"
         },
         "implementer": {
-          "description": "Bounded delegated implementation on implementation-pool (144k, text-only). Use when delegation justifies overhead; parallelize only independent work. Cloud quota is limited.",
+          "description": "Bounded delegated implementation on implementation-pool (144k; vision falls back to Qwen4). Use when delegation justifies overhead; parallelize only independent work. Cloud quota is limited.",
           "mode": "subagent",
           "model": "litellm/implementation-pool"
         },
@@ -106,7 +106,7 @@ data:
             "frontier-pool": { "name": "Frontier Pool", "limit": { "context": 272000, "output": 16384 } },
             "free-pool": { "name": "Free Pool (public work only)", "limit": { "context": 200000, "output": 16384 } },
             "implementation-pool": { "name": "Implementation Pool", "limit": { "context": 147456, "output": 16384 } },
-            "qwen4-35b": { "name": "Qwen4-35B (local text worker)", "limit": { "context": 245760, "input": 229376, "output": 16384 } },
+            "qwen4-35b": { "name": "Qwen4-35B (local worker)", "limit": { "context": 245760, "input": 229376, "output": 16384 } },
             "auto": { "name": "Auto (router)", "limit": { "context": 131072, "output": 16384 } },
             "chatgpt/gpt-6.2-astra": { "name": "ChatGPT GPT-6.2 Astra", "limit": { "context": 272000, "output": 128000 } },
             "chatgpt/gpt-6.2-sol": { "name": "ChatGPT GPT-6.2 Sol", "limit": { "context": 272000, "output": 128000 } },
