@@ -1,0 +1,53 @@
+---
+# Source: talos-jetson-orin v1.14.7-nvgpu39.2.1-jp7-3/manifests/gpu/container-toolkit.yaml
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: nvidia-container-toolkit
+  namespace: kube-system
+  labels:
+    app: nvidia-container-toolkit
+spec:
+  selector:
+    matchLabels:
+      app: nvidia-container-toolkit
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: nvidia-container-toolkit
+    spec:
+      # Boot ordering as in cdi-setup.yaml: no pod network and no API server needed, so the hook is
+      # installed before GPU workloads start after a reboot.
+      hostNetwork: true
+      nodeSelector:
+        accelerator: jetson-orin
+      automountServiceAccountToken: false
+      tolerations:
+        - operator: Exists
+      priorityClassName: system-node-critical
+      containers:
+        - name: toolkit
+          image: nvcr.io/nvidia/k8s/container-toolkit:v1.20.2@sha256:58b5a82a618b531747e7c287c91a6c9f346de108fb935050ce356acdacbbc57d
+          env:
+            - name: NO_RUNTIME_CONFIG
+              value: "true"
+            - name: TOOLKIT_INSTALL_DIR
+              value: /var/lib/nvidia
+            - name: NVIDIA_CONTAINER_RUNTIME_RUNTIMES
+              value: runc
+          securityContext:
+            privileged: true
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+          volumeMounts:
+            - name: install
+              mountPath: /var/lib/nvidia
+      volumes:
+        - name: install
+          hostPath:
+            path: /var/lib/nvidia
+            type: DirectoryOrCreate
