@@ -36,50 +36,6 @@ spec:
         annotations:
           reloader.stakater.com/auto: "true"
         replicas: 1
-        initContainers:
-          fetch-model:
-            image:
-              repository: localai/localai
-              tag: master-gpu-vulkan@sha256:44c69b0ad08a66e7af36dd27d2f7b652c61db82b40bac8a898fef2f40b6b1a32
-            command:
-              - /bin/sh
-              - -c
-              - |
-                set -eu
-                cp /config/systran-model.yaml /models/systran-model.yaml
-                cp /config/whisper.yaml /models/whisper.yaml
-                if [ ! -f /models/ggml-small.en.bin ]; then
-                  wget -q -O /models/ggml-small.en.bin.part \
-                    https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin
-                  echo "c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d  /models/ggml-small.en.bin.part" | sha256sum -c -
-                  mv /models/ggml-small.en.bin.part /models/ggml-small.en.bin
-                fi
-                if [ -f /models/backends/vulkan-whisper/metadata.json ]; then
-                  grep -q "$${WHISPER_BACKEND_DIGEST}" /models/backends/vulkan-whisper/metadata.json || {
-                    echo "vulkan-whisper backend digest drift"; exit 1; }
-                fi
-            env:
-              # Post-install drift detection only: the gate cannot constrain the first
-              # gallery install into an empty PVC. An unexpected digest always fails
-              # closed; recovery requires a deliberate, reviewed digest update here.
-              WHISPER_BACKEND_DIGEST: sha256:23cfafbf43f0509aafda0613200bccf5980a83cca9d76204764487ed67a51f38
-            probes:
-              liveness:
-                enabled: false
-              readiness:
-                enabled: false
-              startup:
-                enabled: false
-            resources:
-              requests:
-                cpu: 50m
-                memory: 64Mi
-              limits:
-                memory: 256Mi
-            securityContext:
-              runAsUser: 0
-              runAsGroup: 0
-              runAsNonRoot: false
         containers:
           app:
             image:
@@ -139,12 +95,13 @@ spec:
           whisper:
             app:
               - path: /models
-            fetch-model:
-              - path: /models
       config:
         type: configMap
         name: whisper-model-config
         advancedMounts:
           whisper:
-            fetch-model:
-              - path: /config
+            app:
+              - path: /models/systran-model.yaml
+                subPath: systran-model.yaml
+              - path: /models/whisper.yaml
+                subPath: whisper.yaml
