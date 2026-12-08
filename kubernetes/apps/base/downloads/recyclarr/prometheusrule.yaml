@@ -8,25 +8,13 @@ spec:
   groups:
     - name: recyclarr.rules
       rules:
-        - alert: RecyclarrJobFailed
+        - alert: RecyclarrNotReady
           expr: |-
-            kube_job_status_failed{namespace="downloads", job_name=~"recyclarr-.*"} == 1
-          for: 5m
+            kube_deployment_status_replicas_unavailable{namespace="downloads", deployment="recyclarr"} > 0
+          for: 15m
           annotations:
             summary: >-
-              Recyclarr sync job failed — quality profiles in Sonarr/Radarr may be drifting
-              from Trash metadata; inspect the job pod logs
-          labels:
-            severity: warning
-        - alert: RecyclarrSyncStale
-          expr: |-
-            time() - max by (namespace) (
-              kube_job_status_start_time{namespace="downloads", job_name=~"recyclarr-.*"}
-            ) > 26 * 3600
-          for: 1h
-          annotations:
-            summary: >-
-              Recyclarr has not started a sync job in over 26h — the CronJob is paused or the
-              job controller stopped scheduling it
+              Recyclarr server has no ready replicas for 15m — scheduled syncs are not
+              running; check the pod logs and events
           labels:
             severity: warning
