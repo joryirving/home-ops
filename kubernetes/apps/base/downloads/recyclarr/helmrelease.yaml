@@ -23,21 +23,17 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
     controllers:
       recyclarr:
-        type: cronjob
-        cronjob:
-          schedule: 0 0 * * *
-          backoffLimit: 0
-          concurrencyPolicy: Forbid
-          successfulJobsHistory: 1
-          failedJobsHistory: 3
+        annotations:
+          reloader.stakater.com/auto: "true"
+        type: deployment
+        strategy: Recreate
         pod:
-          restartPolicy: Never
+          automountServiceAccountToken: false
         containers:
           app:
             image:
               repository: ghcr.io/recyclarr/recyclarr
               tag: 9.0.0@sha256:4973d11b18b5ef09fb226f4161eecb16434ff7e6b43c56d50fceb52fb22c66c7
-            args: ["sync"]
             env:
               RECYCLARR_CONFIG_DIR: /config
               RECYCLARR_DATA_DIR: /tmp
@@ -45,11 +41,37 @@ spec:
             envFrom:
               - secretRef:
                   name: "{{ .Release.Name }}-secret"
+            probes:
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /livez
+                    port: &port 7983
+                  periodSeconds: 15
+                  failureThreshold: 20
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /readyz
+                    port: *port
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /livez
+                    port: *port
             resources:
               requests:
-                cpu: 10m
+                cpu: 50m
+                memory: 256Mi
+              # no CPU limit: capping CPU slows the first TRaSH Guides download
               limits:
-                memory: 128Mi
+                memory: 512Mi
             securityContext:
               allowPrivilegeEscalation: false
               capabilities: { drop: ["ALL"] }
@@ -64,14 +86,13 @@ spec:
           - path: /config/recyclarr.yml
             subPath: recyclarr.yml
             readOnly: true
+          - path: /config/settings.yml
+            subPath: settings.yml
+            readOnly: true
       tmpfs:
         type: emptyDir
         advancedMounts:
           recyclarr:
             app:
-              - path: /config/logs
-                subPath: logs
-              - path: /config/repositories
-                subPath: repositories
               - path: /tmp
                 subPath: tmp
