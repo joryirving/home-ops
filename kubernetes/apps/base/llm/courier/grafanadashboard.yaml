@@ -9,9 +9,10 @@ spec:
   instanceSelector:
     matchLabels:
       dashboards: grafana
-  datasources:
-    - datasourceName: prometheus-main
-      inputName: DS_PROMETHEUS
-  configMapRef:
-    name: courier-dashboard
-    key: courier-overview.json
+  patch:
+    scripts:
+      - (.templating.list[] | select(.name == "DS_PROMETHEUS") | .regex) = "^prometheus-main$"
+  url: https://raw.githubusercontent.com/misospace/courier/v0.1.26/observability/dashboards/courier-overview.json
+  variables:
+    - name: DS_PROMETHEUS
+      value: prometheus-main
