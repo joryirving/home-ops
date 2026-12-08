@@ -1,0 +1,18 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/grafana.integreatly.org/grafanadashboard_v1beta1.json
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: courier
+spec:
+  allowCrossNamespaceImport: true
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
+  patch:
+    scripts:
+      - (.templating.list[] | select(.name == "DS_PROMETHEUS") | .regex) = "^prometheus-main$"
+  url: https://raw.githubusercontent.com/misospace/courier/v0.1.26/observability/dashboards/courier-overview.json
+  variables:
+    - name: DS_PROMETHEUS
+      value: prometheus-main
