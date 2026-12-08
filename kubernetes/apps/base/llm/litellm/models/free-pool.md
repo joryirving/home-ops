@@ -10,8 +10,8 @@ It used to also draw from OpenCode Zen, but **Zen closed outside API access on ~
 - **Never a fallback.** No other pool, fallback chain or default model points at `free-pool`, so private traffic can't reach it by accident. Keep it that way.
 - **Who uses it:**
   - Courier's `free` role in the `local` LaneProfile.
-  - The opencode, pi and zed catalogs, picked by hand only.
-  - Virtual keys: the Courier key allows it. Keys without a `models:` list (opencode, pi, zed) can reach every model, so these can too.
+  - The opencode and zed catalogs, picked by hand only.
+  - Virtual keys: the Courier key allows it. Keys without a `models:` list (opencode, zed) can reach every model, so these can too.
 
 ## How it routes
 
@@ -57,5 +57,5 @@ Free models rotate often. To refresh:
 4. **Update the declared context** wherever it appears, to the smallest `maxInputTokens` in the pool:
    - `kubernetes/apps/base/llm/opencode/configmap.yaml`
    - Courier's catalog in `kubernetes/apps/base/llm/courier/externalsecret.yaml`
-   - In dotfiles: `home/.chezmoitemplates/shared/litellm-opencode-models`, `litellm-zed-models` and `home/dot_pi/agent/models.json.tmpl`.
+   - In dotfiles: `home/.chezmoitemplates/shared/litellm-opencode-models` and `litellm-zed-models`.
 5. **Don't add `free-pool`** to any other pool, fallback or default.
