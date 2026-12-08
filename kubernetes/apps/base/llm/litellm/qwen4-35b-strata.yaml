@@ -48,7 +48,7 @@ spec:
     - /bin/sh
     - -c
     - |
-      strata launch --family qwen4-35b-a3b --model ud-iq4_xs --model-path /data/b945aaceec58a130/UD-IQ4_XS --data-dir /data/strata-qwen4-qualification --context 262144 --kv int8 --vision cpu --parallel 4 --drafting mtp --tune skip --access lan --port 8080 --yes --no-tui --no-api-key
+      strata launch --family qwen4-35b-a3b --model ud-iq4_xs --model-path /data/b945aaceec58a130/UD-IQ4_XS --data-dir /data/strata-qwen4-qualification --context 393216 --kv int8 --vision cpu --parallel 4 --drafting mtp --set ple-io=direct --set conversation-cache-min-tokens=1024 --tune skip --access lan --port 8080 --yes --no-tui --no-api-key
       PY=/opt/strata/terminal/python/bin/python3
       while $PY -c 'import urllib.request, urllib.error
       try:
@@ -68,6 +68,8 @@ spec:
   env:
     - name: STRATA_ALLOWED_HOSTS
       value: qwen4-35b-strata.llm.svc.cluster.local,qwen4-35b-strata.llm.svc,qwen4-35b-strata
+    - name: STRATA_BATCH_MTP
+      value: "1"
   tolerations:
     - key: llm-workload
       operator: Exists
