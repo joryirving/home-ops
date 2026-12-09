@@ -122,7 +122,7 @@ data:
             name: "Matcha",
             workspace: "/home/node/.openclaw/workspace-matcha",
             agentDir: "/home/node/.openclaw/agents/matcha/agent",
-            tools: { allow: ["decision_evaluate", "message", "read", "web_fetch", "web_search", "view_image", "skill_workshop", "memory_recall", "memory_list", "memory_remember"] },
+            tools: { allow: ["decision_evaluate", "message", "read", "web_fetch", "web_search", "view_image", "skill_workshop", "skill_library", "memory_recall", "memory_list", "memory_remember"] },
             thinkingDefault: "medium",
             model: {
               primary: "minimax/MiniMax-M3.1-Flash",
@@ -140,7 +140,7 @@ data:
             name: "Saffron",
             workspace: "/home/node/.openclaw/workspace-saffron",
             agentDir: "/home/node/.openclaw/agents/saffron/agent",
-            tools: { allow: ["decision_evaluate", "exec", "read", "write", "message", "web_fetch", "web_search", "browser", "sessions_spawn", "skill_workshop", "memory_recall", "memory_list", "memory_remember", "toolhive__find_tool","toolhive__call_tool", "paseo__*"] },
+            tools: { allow: ["decision_evaluate", "exec", "read", "write", "message", "web_fetch", "web_search", "browser", "sessions_spawn", "skill_workshop", "skill_library", "memory_recall", "memory_list", "memory_remember", "toolhive__find_tool","toolhive__call_tool", "paseo__*"] },
             thinkingDefault: "high",
             model: {
               primary: "litellm/reasoning-pool",
@@ -159,7 +159,7 @@ data:
             name: "Sage",
             workspace: "/home/node/.openclaw/workspace-sage",
             agentDir: "/home/node/.openclaw/agents/sage/agent",
-            tools: { allow: ["decision_evaluate", "message", "web_fetch", "web_search", "view_image", "chart_generate", "youtube_tldw", "reddit_thread", "facebook_listing", "sage_runtime_status", "sage_office_temperature", "sage_reference_remember", "sage_selfie", "skill_workshop", "memory_recall", "memory_list"] },
+            tools: { allow: ["decision_evaluate", "message", "web_fetch", "web_search", "view_image", "chart_generate", "youtube_tldw", "reddit_thread", "facebook_listing", "sage_runtime_status", "sage_office_temperature", "sage_reference_remember", "sage_selfie", "skill_workshop", "skill_library", "memory_recall", "memory_list"] },
             thinkingDefault: "off", // Sage stays non-thinking; qwen4-35b is a reasoning model but runs with thinking off here.
             model: {
               primary: "litellm/qwen4-35b",
@@ -188,14 +188,14 @@ data:
           },
           elevenlabs: {
             apiKey: "$${ELEVENLABS_API_KEY}",
-            voiceId: "cgSgspJ2msm6clMCkdW9",
+            speakerVoiceId: "cgSgspJ2msm6clMCkdW9",
             modelId: "eleven_multilingual_v2",
           },
           minimax: {
             baseUrl: "https://api.minimax.io",
             apiKey: "$${MINIMAX_TTS_API_KEY}",
             model: "speech-2.8-hd",
-            voiceId: "English_radiant_girl",
+            speakerVoiceId: "English_radiant_girl",
           },
         },
       },
@@ -363,7 +363,7 @@ data:
       },
       plugins: {
         load: { paths: ["/home/node/.openclaw/plugin-stage/active/discord", "/home/node/.openclaw/plugin-stage/active/comfy", "/home/node/.openclaw/plugin-stage/active/searxng", "/home/node/.openclaw/plugin-stage/active/memini", "/home/node/.openclaw/plugin-stage/active/typesafe"] },
-        allow: ["typesafe", "discord", "lossless-claw", "memini", "searxng", "comfy", "memory-wiki", "chart-renderer", "youtube-tldw", "reddit-thread", "facebook-listing", "sage-environment", "sage-reference-memory", "sage-render", "minimax", "litellm", "browser", "admin-http-rpc", "openai", "device-pair", "image-ui-autostart"],
+        allow: ["typesafe", "discord", "lossless-claw", "memini", "searxng", "comfy", "memory-wiki", "chart-renderer", "youtube-tldw", "reddit-thread", "facebook-listing", "sage-environment", "sage-reference-memory", "sage-render", "minimax", "litellm", "browser", "admin-http-rpc", "openai", "device-pair", "image-ui-autostart", "skill-workshop"],
         entries: {
           typesafe: {
             enabled: true,
@@ -479,7 +479,6 @@ data:
                 corpus: "all",
               },
               render: {
-                preserveHumanBlocks: true,
                 createBacklinks: true,
                 createDashboards: true,
               },
@@ -609,6 +608,8 @@ data:
         lastTouchedVersion: "2026.9.2",
         migrations: {
           modelPolicyAllowlist: true,
+          skillLibraryToolSplit: true,
+          skillWorkshopPlugin: true,
         },
       },
       skills: {
