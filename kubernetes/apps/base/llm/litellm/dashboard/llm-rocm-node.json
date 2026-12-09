@@ -1046,7 +1046,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Resident GTT attributed to ComfyUI's DRM client. The exporter reads host DRM fdinfo and the pod name is joined through kube_pod_info.uid.",
+      "description": "Resident GTT by pod and process on AMD nodes. Workloads on other GPU types are outside this panel's scope.",
       "fieldConfig": {
         "defaults": {
           "unit": "bytes"
@@ -1077,12 +1077,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (pod, process) (amdgpu_drm_client_memory_bytes{node=~\"$node\", card=~\"$gpu\", region=\"gtt\", state=\"resident\"} * on (pod_uid) group_left(namespace, pod) label_replace(kube_pod_info{namespace=\"llm\", node=~\"$node\", pod=~\"comfyui-.*\"}, \"pod_uid\", \"$1\", \"uid\", \"(.+)\"))",
-          "legendFormat": "{{pod}} / {{process}}",
+          "expr": "sum by (namespace, pod, process) (amdgpu_drm_client_memory_bytes{node=~\"$node\", card=~\"$gpu\", region=\"gtt\", state=\"resident\"} * on (pod_uid) group_left(namespace, pod) label_replace(kube_pod_info{node=~\"$node\"}, \"pod_uid\", \"$1\", \"uid\", \"(.+)\"))",
+          "legendFormat": "{{namespace}}/{{pod}} / {{process}}",
           "refId": "A"
         }
       ],
-      "title": "ComfyUI resident GTT",
+      "title": "Resident GTT by pod",
       "type": "timeseries"
     },
     {

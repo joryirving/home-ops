@@ -696,7 +696,7 @@
       ],
       "title": "Qwen4 Strata lanes busy",
       "type": "stat",
-      "description": "Slots in any non-idle state on Strata (reading = prefill, decoding = decode)."
+      "description": "Slots in any non-idle state on Strata (reading = prefill, generating = decode)."
     },
     {
       "datasource": {
@@ -1910,7 +1910,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Share of prompt tokens served from cache. Gufo is a rate over its counters; Strata reports the last request's hit rate as a gauge.",
+      "description": "Share of prompt tokens served from the prefix cache over the selected rate interval. This is weighted by token count, so individual cold requests can be hidden by warm traffic.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1996,11 +1996,11 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * strata:last_hit_rate{model=\"qwen4-35b-strata\"}",
+          "expr": "100 * sum(rate(vllm:prefix_cache_hits_total{model=\"qwen4-35b-strata\"}[$__rate_interval])) / (sum(rate(vllm:prefix_cache_queries_total{model=\"qwen4-35b-strata\"}[$__rate_interval])) > 0)",
           "instant": false,
           "range": true,
           "refId": "B",
-          "legendFormat": "Qwen4 Strata (last request)"
+          "legendFormat": "Qwen4 Strata"
         }
       ],
       "title": "Prompt cache hit rate",
@@ -2437,7 +2437,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (litellm_model_name) (rate(litellm_deployment_cooled_down_total{api_base=~\".*(gufo|strata).*\"}[$__rate_interval]))",
+          "expr": "sum by (litellm_model_name) (rate(litellm_deployment_cooled_down_total{api_base=~\".*(gufo|strata).*\"}[$__rate_interval])) or (0 * sum by (litellm_model_name) (rate(litellm_deployment_total_requests_total{api_base=~\".*(gufo|strata).*\"}[$__rate_interval])))",
           "instant": false,
           "range": true,
           "refId": "B",
@@ -2527,7 +2527,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * strata:gpu_util{model=\"qwen4-35b-strata\"}",
+          "expr": "strata:gpu_util{model=\"qwen4-35b-strata\"}",
           "instant": false,
           "range": true,
           "refId": "A",
