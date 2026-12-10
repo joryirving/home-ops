@@ -91,7 +91,7 @@ spec:
             and on() (time() - min(timestamp(llamacpp:requests_deferred{model="qwen3-8-flash-next-gufo"})) < 90)
             and on() (count(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"}) == 3)
             and on() (count(count by (state) (strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"})) == 3)
-            and on() (sum(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"}) == 4)
+            and on() (sum(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"}) <= 4)
             and on() (count(vllm:num_requests_waiting{model="qwen4-35b-strata"}) == 1)
             and on() (min(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"}) >= 0)
             and on() (min(vllm:num_requests_waiting{model="qwen4-35b-strata"}) >= 0)
@@ -112,7 +112,7 @@ spec:
             100 * clamp_min(sum(strata:live_slots{model="qwen4-35b-strata",state="idle"}) - sum(vllm:num_requests_waiting{model="qwen4-35b-strata"}), 0) / 4
             and on() (count(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"}) == 3)
             and on() (count(count by (state) (strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"})) == 3)
-            and on() (sum(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"}) == 4)
+            and on() (sum(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"}) <= 4)
             and on() (count(vllm:num_requests_waiting{model="qwen4-35b-strata"}) == 1)
             and on() (min(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"}) >= 0)
             and on() (min(vllm:num_requests_waiting{model="qwen4-35b-strata"}) >= 0)
