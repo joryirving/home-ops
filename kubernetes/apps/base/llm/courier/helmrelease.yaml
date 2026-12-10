@@ -18,6 +18,7 @@ spec:
       main:
         annotations:
           reloader.stakater.com/auto: "true"
+          secret.reloader.stakater.com/reload: courier-read-api
         containers:
           main:
             args:
@@ -36,6 +37,9 @@ spec:
               - --git-remote-template=https://github.com/%s.git
               - --git-credential-secret=courier-github
               - --executor-environment-secret=courier-executor
+      console:
+        annotations:
+          reloader.stakater.com/auto: "true"
     dispatch:
       agentName: courier
       baseURL: http://dispatch.llm.svc.cluster.local:3000
@@ -242,3 +246,25 @@ spec:
         context7URL: https://mcp.context7.com/mcp
     serviceMonitor:
       enabled: true
+    readAPI:
+      enabled: true
+      keySecret: courier-read-api
+    operatorConsole:
+      enabled: true
+      auth:
+        mode: token
+        sessionKeySecret: courier-console-auth
+        operatorTokensSecret: courier-console-auth
+      backendURL: http://courier-read-api.llm.svc.cluster.local
+      forgeURL: https://github.com
+      readAPITokenSecret: courier-read-api
+    route:
+      console:
+        hostnames: ["courier.jory.dev"]
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+        rules:
+          - backendRefs:
+              - identifier: console
+                port: 80
