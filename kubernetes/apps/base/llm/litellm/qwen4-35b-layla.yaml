@@ -45,10 +45,15 @@ spec:
   # (graftable via MTP/graft_mtp.py) and added the Q8_0 Engram shard shared with the
   # Q6_K-family quants. llama.cpp #33940 (BF16 ple_conv1d GEMM fallback) does not apply
   # to unsloth exports: blk.1.ple_conv1d.weight is F16 here, verified in the GGUF header.
-  # The engram and the MoE experts stream from disk (mmap + lazy), attention runs on the
-  # iGPU: the SYCL device only exposes ~27 GiB of its UMA pool, so full-GPU placement
-  # thrashes (~8 t/s) while this placement reaches ~22 t/s with draft-mtp depth 3.
-  # Vulkan on the same build and config decodes at ~4.8 t/s - SYCL is required.
+  # Placement: attention and MoE experts stay on the iGPU; only the Q8_0 Engram stays
+  # lazy and disk-backed. The SYCL device exposes ~34 GiB of the UMA pool (KMD usable
+  # x0.94 NEO headroom per intel/compute-runtime DEVICE_MEMORY_ACCOUNTING.md), enough
+  # for the ~19 GiB backbone + KV; USM system allocations are unsupported by the device
+  # (measured). Vulkan on the same build and config decodes at ~4.8 t/s - SYCL required.
+  # Draft-dflash2 amortises per-token forward passes: undrafted decode collapses at
+  # realistic 8K contexts (~2.8-5.5 t/s delivered) while dflash2 delivers ~18 t/s across
+  # two concurrent streams. Context: int8 KV is ~13.3 KiB/token (10/40 layers carry KV
+  # plus an indexer cache); 512K aggregate = ~6.8 GB of KV on device.
   extraArgs:
     - --cont-batching
     - --flash-attn
@@ -58,25 +63,24 @@ spec:
     - --n-gpu-layers
     - "99"
     - --override-tensor
-    - exps=CPU,per_layer_token_embd=CPU
+    - per_layer_token_embd=CPU
     - --lazy-mode
     - "on"
     - --ple
     - /models/5b1762859276e4b8/engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file
     - -md
-    - /models/5b1762859276e4b8/MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf
+    - /models/5b1762859276e4b8/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf
     - --spec-type
-    - draft-mtp
-    - --spec-draft-n-max
-    - "3"
+    - draft-dflash2
+    - --jinja
     - --cache-type-k
     - q8_0
     - --cache-type-v
     - q8_0
     - --threads
     - "8"
-  contextSize: 131072
-  parallelSlots: 4
+  contextSize: 524288
+  parallelSlots: 2
   batchSize: 512
   uBatchSize: 512
   rolloutPolicy:
