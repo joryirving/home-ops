@@ -1,0 +1,24 @@
+---
+# Batch/background pool on Layla. One-way cross-group fallback to qwen4-35b (Ganyu)
+# via LiteLLMProxy routerSettings.fallbacks: slow degrades to main, main never routes here.
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMModel
+metadata:
+  name: qwen4-35b-slow
+spec:
+  modelName: qwen4-35b-slow
+  proxyRef: litellm
+  params:
+    model: openai/qwen4-35b-layla
+    apiBase: http://qwen4-35b-layla.llm.svc.cluster.local:8080/v1
+    apiKey: sk-llmkube-noauth
+    additional:
+      temperature: 1.0
+      top_p: 0.95
+      top_k: 20
+      max_parallel_requests: 2
+  info:
+    mode: chat
+    maxInputTokens: 86016
+    maxOutputTokens: 16384
+    supportsFunctionCalling: true
