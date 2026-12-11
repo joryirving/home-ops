@@ -51,7 +51,12 @@ spec:
   # Draft-dflash2 amortises per-token forward passes: undrafted decode collapses at
   # realistic 8K contexts (~2.8-5.5 t/s delivered) while dflash2 delivers ~18 t/s across
   # two concurrent streams. Context: int8 KV is ~13.3 KiB/token (10/40 layers carry KV
-  # plus an indexer cache); 512K aggregate = ~6.8 GB of KV on device.
+  # plus an indexer cache); 204800 aggregate = ~2.7 GB of KV on device.
+  # Role: Utility (Qwen3.5-4B) replacement pool, kept separate from the main qwen4-35b pool.
+  # Context bound invariant: ggml SYCL lightning-indexer launches 16 x n_tokens x pooled-K
+  # work-items against an int id-query ceiling (ggml-org/llama.cpp#34326); with both slots
+  # full in one ubatch (204800/4 pools) the launch is 1.68e9 < 2^31. Crash measured on this
+  # build at ~262k depth; do not raise contextSize past 204800 until #34326 is fixed upstream.
   extraArgs:
     - --cont-batching
     - --flash-attn
@@ -77,7 +82,7 @@ spec:
     - q8_0
     - --threads
     - "8"
-  contextSize: 524288
+  contextSize: 204800
   parallelSlots: 2
   batchSize: 2048
   uBatchSize: 2048
@@ -95,9 +100,9 @@ spec:
   securityContext:
     privileged: true
   resources:
-    cpu: "8"
-    memory: 36Gi
-    memoryLimit: 48Gi
+    cpu: "4"
+    memory: 20Gi
+    memoryLimit: 40Gi
   modelCache:
     claimName: llmkube-layla-cache
   extraVolumes:
