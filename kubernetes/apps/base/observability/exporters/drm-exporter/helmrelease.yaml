@@ -46,10 +46,21 @@ spec:
       - key: node-role.kubernetes.io/control-plane
         operator: Exists
         effect: NoSchedule
-      # - key: llm-workload
-      #   operator: Exists
-      #   effect: NoSchedule
-      # Chart has no pod-level resourceClaims field; inject the DRA claim.
+      - key: llm-workload
+        operator: Exists
+        effect: NoSchedule
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: node-role.kubernetes.io/control-plane
+                  operator: Exists
+            - matchExpressions:
+                - key: topology.kubernetes.io/gpus
+                  operator: In
+                  values: [intel]
+  # Chart has no pod-level resourceClaims field; inject the DRA claim.
   postRenderers:
     - kustomize:
         patches:

@@ -63,7 +63,7 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 6,
+        "w": 4,
         "x": 0,
         "y": 1
       },
@@ -126,8 +126,8 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 6,
-        "x": 6,
+        "w": 4,
+        "x": 4,
         "y": 1
       },
       "id": 807,
@@ -189,8 +189,8 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 6,
-        "x": 12,
+        "w": 4,
+        "x": 8,
         "y": 1
       },
       "id": 813,
@@ -252,8 +252,8 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 6,
-        "x": 18,
+        "w": 4,
+        "x": 12,
         "y": 1
       },
       "id": 819,
@@ -292,6 +292,132 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
+      "description": "Fresh prompt tokens per second of prompt processing over 15 minutes. The panel shows no data when no processing time is recorded.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "unit": "tok/s",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      },
+      "id": 995,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(llamacpp:prompt_tokens_total{service=\"qwen4-35b-layla\"}[15m])) / (sum(increase(llamacpp:prompt_seconds_total{service=\"qwen4-35b-layla\"}[15m])) > 0)",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Qwen4 Layla prefill tok/s",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Output tokens per second of decoding over 15 minutes. The panel shows no data when no decoding time is recorded.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "unit": "tok/s",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      },
+      "id": 996,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(llamacpp:tokens_predicted_total{service=\"qwen4-35b-layla\"}[15m])) / (sum(increase(llamacpp:tokens_predicted_seconds_total{service=\"qwen4-35b-layla\"}[15m])) > 0)",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Qwen4 Layla decode tok/s",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Peak 1-minute fresh-token rate over the dashboard range (subquery step 1m). The wall-clock stat beside it is the 15-minute average; this is the burst ceiling the rung actually reaches.",
       "fieldConfig": {
         "defaults": {
@@ -315,7 +441,7 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 6,
+        "w": 4,
         "x": 0,
         "y": 5
       },
@@ -378,8 +504,8 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 6,
-        "x": 6,
+        "w": 4,
+        "x": 4,
         "y": 5
       },
       "id": 992,
@@ -441,8 +567,8 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 6,
-        "x": 12,
+        "w": 4,
+        "x": 8,
         "y": 5
       },
       "id": 993,
@@ -504,8 +630,8 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 6,
-        "x": 18,
+        "w": 4,
+        "x": 12,
         "y": 5
       },
       "id": 994,
@@ -537,6 +663,132 @@
         }
       ],
       "title": "Qwen4 Strata output peak tok/s (5m)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Highest one-minute rate of fresh prompt tokens per wall-clock second in the selected time range.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "unit": "tok/s",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 5
+      },
+      "id": 997,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max_over_time((sum(rate(llamacpp:prompt_tokens_total{service=\"qwen4-35b-layla\"}[1m])))[${__range}:1m])",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Qwen4 Layla prefill peak tok/s",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Highest one-minute rate of output tokens per wall-clock second in the selected time range.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "unit": "tok/s",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 5
+      },
+      "id": 998,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max_over_time((sum(rate(llamacpp:tokens_predicted_total{service=\"qwen4-35b-layla\"}[1m])))[${__range}:1m])",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Qwen4 Layla decode peak tok/s",
       "type": "stat"
     },
     {
@@ -588,7 +840,7 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 4,
+        "w": 6,
         "x": 0,
         "y": 10
       },
@@ -661,8 +913,8 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 4,
+        "w": 6,
+        "x": 6,
         "y": 10
       },
       "id": 3,
@@ -715,6 +967,14 @@
               {
                 "color": "green",
                 "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 2
               }
             ]
           },
@@ -726,9 +986,208 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 8,
+        "w": 6,
+        "x": 12,
         "y": 10
+      },
+      "id": 26,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(llamacpp:requests_processing{service=\"qwen4-35b-layla\"})",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "legendFormat": ""
+        }
+      ],
+      "title": "Qwen4 Layla lanes busy",
+      "type": "stat",
+      "description": "Requests currently running on Layla."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 10
+      },
+      "id": 6,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(litellm_in_flight_requests)",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "legendFormat": ""
+        }
+      ],
+      "title": "Proxy in-flight",
+      "type": "stat",
+      "description": "All requests in flight across the three LiteLLM replicas, not just the local engines."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 3
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 14
+      },
+      "id": 5,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(llamacpp:requests_deferred{model=\"qwen3-8-flash-next-gufo\"})",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "legendFormat": ""
+        }
+      ],
+      "title": "QFN Gufo queued",
+      "type": "stat",
+      "description": "Requests accepted but waiting for a free Gufo slot (llamacpp:requests_deferred)."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "none",
+          "max": 2,
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 14
       },
       "id": 4,
       "options": {
@@ -797,11 +1256,11 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 4,
+        "w": 6,
         "x": 12,
-        "y": 10
+        "y": 14
       },
-      "id": 5,
+      "id": 27,
       "options": {
         "colorMode": "value",
         "graphMode": "area",
@@ -823,79 +1282,16 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(llamacpp:requests_deferred{model=\"qwen3-8-flash-next-gufo\"})",
+          "expr": "sum(llamacpp:requests_deferred{service=\"qwen4-35b-layla\"})",
           "instant": true,
           "range": false,
           "refId": "A",
           "legendFormat": ""
         }
       ],
-      "title": "QFN Gufo queued",
+      "title": "Qwen4 Layla queued",
       "type": "stat",
-      "description": "Requests accepted but waiting for a free Gufo slot (llamacpp:requests_deferred)."
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "unit": "none"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 16,
-        "y": 10
-      },
-      "id": 6,
-      "options": {
-        "colorMode": "value",
-        "graphMode": "area",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "auto",
-        "wideLayout": true
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "sum(litellm_in_flight_requests)",
-          "instant": true,
-          "range": false,
-          "refId": "A",
-          "legendFormat": ""
-        }
-      ],
-      "title": "Proxy in-flight",
-      "type": "stat",
-      "description": "All requests in flight across the three LiteLLM replicas, not just the local engines."
+      "description": "Requests waiting for a free Layla slot."
     },
     {
       "datasource": {
@@ -933,9 +1329,9 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 20,
-        "y": 10
+        "w": 6,
+        "x": 18,
+        "y": 14
       },
       "id": 7,
       "options": {
@@ -959,7 +1355,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"}) / clamp_min(sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"}) + sum(strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"}), 1)",
+          "expr": "100 * sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"}) / clamp_min(sum(llamacpp:requests_processing{model=~\"qwen3-8-flash-next-gufo|qwen4-35b-layla\"} or strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"}), 1)",
           "instant": true,
           "range": false,
           "refId": "A",
@@ -968,7 +1364,7 @@
       ],
       "title": "QFN Gufo share of busy lanes",
       "type": "stat",
-      "description": "Of the lanes currently busy, how many are on Gufo. 50% is even, 100% means the Qwen4 engine is idle."
+      "description": "Percentage of busy lanes on Gufo across Gufo, Strata, and Layla."
     },
     {
       "collapsed": false,
@@ -976,7 +1372,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 14
+        "y": 18
       },
       "id": 8,
       "panels": [],
@@ -988,7 +1384,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Busy lanes per engine over time. With 6 lanes total (2 Gufo + 4 Qwen4), full saturation is 2 on Gufo and 4 on Qwen4.",
+      "description": "Busy lanes per engine. Gufo and Layla each have two slots. Strata has four.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1042,7 +1438,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 15
+        "y": 19
       },
       "id": 9,
       "options": {
@@ -1082,6 +1478,17 @@
           "range": true,
           "refId": "B",
           "legendFormat": "Qwen4 Strata"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(llamacpp:requests_processing{service=\"qwen4-35b-layla\"})",
+          "instant": false,
+          "range": true,
+          "refId": "C",
+          "legendFormat": "Qwen4 Layla"
         }
       ],
       "title": "In flight by engine",
@@ -1146,7 +1553,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 15
+        "y": 19
       },
       "id": 10,
       "options": {
@@ -1182,7 +1589,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Gufo's own deferred count, plus a derived figure: requests held by the proxy that no engine is serving yet (retry, cooldown or admission wait).",
+      "description": "Engine queues for Gufo and Layla. The proxy estimate also includes traffic to engines that this dashboard does not track.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1236,7 +1643,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 23
+        "y": 27
       },
       "id": 11,
       "options": {
@@ -1268,11 +1675,22 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "clamp_min(sum(litellm_in_flight_requests) - sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"}) - sum(strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"}), 0)",
+          "expr": "clamp_min(sum(litellm_in_flight_requests) - sum(llamacpp:requests_processing{model=~\"qwen3-8-flash-next-gufo|qwen4-35b-layla\"} or strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"}), 0)",
           "instant": false,
           "range": true,
           "refId": "B",
-          "legendFormat": "Proxy waiting (derived)"
+          "legendFormat": "Proxy minus tracked busy (estimate)"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(llamacpp:requests_deferred{service=\"qwen4-35b-layla\"})",
+          "instant": false,
+          "range": true,
+          "refId": "C",
+          "legendFormat": "Qwen4 Layla deferred"
         }
       ],
       "title": "Queue and waiting",
@@ -1283,7 +1701,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "The gap between these two is work sitting in the proxy rather than on silicon.",
+      "description": "LiteLLM reports all in-flight requests. The engine total includes only Gufo, Strata, and Layla.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1337,7 +1755,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 23
+        "y": 27
       },
       "id": 12,
       "options": {
@@ -1369,11 +1787,11 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"}) + sum(strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"})",
+          "expr": "sum(llamacpp:requests_processing{model=~\"qwen3-8-flash-next-gufo|qwen4-35b-layla\"} or strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"})",
           "instant": false,
           "range": true,
           "refId": "B",
-          "legendFormat": "engine busy"
+          "legendFormat": "tracked engines busy"
         }
       ],
       "title": "Proxy in flight vs engine busy",
@@ -1385,7 +1803,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 30
+        "y": 34
       },
       "id": 13,
       "panels": [],
@@ -1397,7 +1815,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Gufo: 15-minute decoded-tokens-per-decode-second ratio. Strata: 5-minute output token rate; completed-request accounting can lag active decoding.",
+      "description": "Gufo and Layla: output tokens per second of decoding over 15 minutes. Strata: output tokens per wall-clock second over five minutes.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1451,7 +1869,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 31
+        "y": 35
       },
       "id": 14,
       "options": {
@@ -1491,6 +1909,17 @@
           "range": true,
           "refId": "B",
           "legendFormat": "Qwen4 Strata"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(llamacpp:tokens_predicted_total{service=\"qwen4-35b-layla\"}[15m])) / (sum(increase(llamacpp:tokens_predicted_seconds_total{service=\"qwen4-35b-layla\"}[15m])) > 0)",
+          "instant": false,
+          "range": true,
+          "refId": "C",
+          "legendFormat": "Qwen4 Layla"
         }
       ],
       "title": "Decode throughput",
@@ -1501,7 +1930,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Gufo: 15-minute ratio of freshly processed prompt tokens to prompt-processing seconds, so cache reuse cannot inflate it. Strata: engine-reported mean prefill rate.",
+      "description": "Gufo and Layla: fresh prompt tokens per second of prompt processing over 15 minutes. Strata: engine-reported mean prefill rate.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1555,7 +1984,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 31
+        "y": 35
       },
       "id": 15,
       "options": {
@@ -1595,6 +2024,17 @@
           "range": true,
           "refId": "B",
           "legendFormat": "Qwen4 Strata"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(llamacpp:prompt_tokens_total{service=\"qwen4-35b-layla\"}[15m])) / (sum(increase(llamacpp:prompt_seconds_total{service=\"qwen4-35b-layla\"}[15m])) > 0)",
+          "instant": false,
+          "range": true,
+          "refId": "C",
+          "legendFormat": "Qwen4 Layla"
         }
       ],
       "title": "Prefill throughput (fresh tokens)",
@@ -1659,7 +2099,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 31
+        "y": 35
       },
       "id": 16,
       "options": {
@@ -1680,7 +2120,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.5, sum by (le, model_group) (rate(litellm_llm_api_time_to_first_token_metric_bucket{model_group=~\"qwen3.8-flash-next|qwen4-35b\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.5, sum by (le, model_group) (rate(litellm_llm_api_time_to_first_token_metric_bucket{model_group=~\"qwen3.8-flash-next|qwen4-35b|qwen4-35b-slow\"}[$__rate_interval])))",
           "instant": false,
           "range": true,
           "refId": "A",
@@ -1691,7 +2131,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, model_group) (rate(litellm_llm_api_time_to_first_token_metric_bucket{model_group=~\"qwen3.8-flash-next|qwen4-35b\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, model_group) (rate(litellm_llm_api_time_to_first_token_metric_bucket{model_group=~\"qwen3.8-flash-next|qwen4-35b|qwen4-35b-slow\"}[$__rate_interval])))",
           "instant": false,
           "range": true,
           "refId": "B",
@@ -1707,7 +2147,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 39
+        "y": 43
       },
       "id": 17,
       "panels": [],
@@ -1773,7 +2213,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 40
+        "y": 44
       },
       "id": 18,
       "options": {
@@ -1863,7 +2303,7 @@
         "h": 7,
         "w": 8,
         "x": 8,
-        "y": 40
+        "y": 44
       },
       "id": 19,
       "options": {
@@ -1964,7 +2404,7 @@
         "h": 7,
         "w": 8,
         "x": 16,
-        "y": 40
+        "y": 44
       },
       "id": 20,
       "options": {
@@ -2001,82 +2441,20 @@
           "range": true,
           "refId": "B",
           "legendFormat": "Qwen4 Strata"
-        }
-      ],
-      "title": "Prompt cache hit rate",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Prompt tokens served from cache rather than processed. This is reuse, not GPU work, and it is deliberately kept out of the throughput panels.",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisPlacement": "auto",
-            "drawStyle": "line",
-            "fillOpacity": 10,
-            "lineInterpolation": "smooth",
-            "lineWidth": 1,
-            "showPoints": "never",
-            "spanNulls": true,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            }
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "unit": "tok/s"
         },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 7,
-        "w": 8,
-        "x": 16,
-        "y": 47
-      },
-      "id": 990,
-      "options": {
-        "legend": {
-          "calcs": [],
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(llamacpp:prompt_tokens_cached_total{model=\"qwen3-8-flash-next-gufo\"}[$__rate_interval]))",
+          "expr": "100 * sum(rate(llamacpp:prompt_tokens_cached_total{service=\"qwen4-35b-layla\"}[$__rate_interval])) / ((sum(rate(llamacpp:prompt_tokens_cached_total{service=\"qwen4-35b-layla\"}[$__rate_interval])) + sum(rate(llamacpp:prompt_tokens_total{service=\"qwen4-35b-layla\"}[$__rate_interval]))) > 0)",
           "instant": false,
           "range": true,
-          "refId": "A",
-          "legendFormat": "QFN Gufo"
+          "refId": "C",
+          "legendFormat": "Qwen4 Layla"
         }
       ],
-      "title": "Cache reuse tok/s (not throughput)",
+      "title": "Prompt cache hit rate",
       "type": "timeseries"
     },
     {
@@ -2136,9 +2514,9 @@
       },
       "gridPos": {
         "h": 7,
-        "w": 8,
+        "w": 12,
         "x": 0,
-        "y": 47
+        "y": 51
       },
       "id": 21,
       "options": {
@@ -2159,7 +2537,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (litellm_model_name) (rate(litellm_deployment_total_requests_total{api_base=~\".*(gufo|strata).*\"}[$__rate_interval]))",
+          "expr": "sum by (litellm_model_name) (rate(litellm_deployment_total_requests_total{api_base=~\".*(gufo|strata|layla).*\"}[$__rate_interval]))",
           "instant": false,
           "range": true,
           "refId": "A",
@@ -2167,6 +2545,90 @@
         }
       ],
       "title": "Requests/s by engine",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Prompt tokens served from cache rather than processed. This is reuse, not GPU work, and it is deliberately kept out of the throughput panels.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisPlacement": "auto",
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth",
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "tok/s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 51
+      },
+      "id": 990,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(rate(llamacpp:prompt_tokens_cached_total{model=\"qwen3-8-flash-next-gufo\"}[$__rate_interval]))",
+          "instant": false,
+          "range": true,
+          "refId": "A",
+          "legendFormat": "QFN Gufo"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(rate(llamacpp:prompt_tokens_cached_total{service=\"qwen4-35b-layla\"}[$__rate_interval]))",
+          "instant": false,
+          "range": true,
+          "refId": "B",
+          "legendFormat": "Qwen4 Layla"
+        }
+      ],
+      "title": "Cache reuse tok/s (not throughput)",
       "type": "timeseries"
     },
     {
@@ -2195,9 +2657,9 @@
       },
       "gridPos": {
         "h": 7,
-        "w": 8,
-        "x": 8,
-        "y": 47
+        "w": 16,
+        "x": 0,
+        "y": 58
       },
       "id": 22,
       "options": {
@@ -2225,7 +2687,7 @@
           "instant": true,
           "range": false,
           "refId": "A",
-          "legendFormat": "prompt (fresh)"
+          "legendFormat": "Gufo prompt (fresh)"
         },
         {
           "datasource": {
@@ -2236,7 +2698,7 @@
           "instant": true,
           "range": false,
           "refId": "B",
-          "legendFormat": "prompt (cached)"
+          "legendFormat": "Gufo prompt (cached)"
         },
         {
           "datasource": {
@@ -2247,30 +2709,63 @@
           "instant": true,
           "range": false,
           "refId": "C",
-          "legendFormat": "generated"
+          "legendFormat": "Gufo generated"
         },
         {
           "refId": "D",
           "expr": "sum(increase(vllm:prompt_tokens_total{model=\"qwen4-35b-strata\"}[24h]))",
-          "legendFormat": "qwen4 prompt",
+          "legendFormat": "Strata prompt",
           "range": false
         },
         {
           "refId": "E",
           "expr": "sum(increase(vllm:prefix_cache_hits_total{model=\"qwen4-35b-strata\"}[24h]))",
-          "legendFormat": "qwen4 prefix hits",
+          "legendFormat": "Strata prefix hits",
           "range": false
         },
         {
           "refId": "F",
           "expr": "sum(increase(vllm:generation_tokens_total{model=\"qwen4-35b-strata\"}[24h]))",
-          "legendFormat": "qwen4 generated",
+          "legendFormat": "Strata generated",
           "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(llamacpp:prompt_tokens_total{service=\"qwen4-35b-layla\"}[24h]))",
+          "instant": true,
+          "range": false,
+          "refId": "G",
+          "legendFormat": "Layla prompt (fresh)"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(llamacpp:prompt_tokens_cached_total{service=\"qwen4-35b-layla\"}[24h]))",
+          "instant": true,
+          "range": false,
+          "refId": "H",
+          "legendFormat": "Layla prompt (cached)"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(llamacpp:tokens_predicted_total{service=\"qwen4-35b-layla\"}[24h]))",
+          "instant": true,
+          "range": false,
+          "refId": "I",
+          "legendFormat": "Layla generated"
         }
       ],
       "title": "Tokens, 24h (per engine)",
       "type": "stat",
-      "description": "Engine-side token counters: Gufo llamacpp counters and Qwen4 vllm counters over 24h. Gufo cached counts reuse; Qwen4 prefix hits are its cache reuse."
+      "description": "Engine token counts over 24 hours. Cached prompt tokens and prefix hits count reuse, not fresh prefill."
     },
     {
       "datasource": {
@@ -2300,7 +2795,7 @@
         "h": 7,
         "w": 8,
         "x": 16,
-        "y": 47
+        "y": 58
       },
       "id": 23,
       "options": {
@@ -2324,27 +2819,27 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(litellm_input_tokens_metric_total{requested_model=~\"qwen3.8-flash-next|qwen4-35b\"}[24h]))",
+          "expr": "sum by (requested_model) (increase(litellm_input_tokens_metric_total{requested_model=~\"qwen3.8-flash-next|qwen4-35b|qwen4-35b-slow\"}[24h]))",
           "instant": true,
           "range": false,
           "refId": "A",
-          "legendFormat": "input"
+          "legendFormat": "{{requested_model}} input"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(litellm_output_tokens_metric_total{requested_model=~\"qwen3.8-flash-next|qwen4-35b\"}[24h]))",
+          "expr": "sum by (requested_model) (increase(litellm_output_tokens_metric_total{requested_model=~\"qwen3.8-flash-next|qwen4-35b|qwen4-35b-slow\"}[24h]))",
           "instant": true,
           "range": false,
           "refId": "B",
-          "legendFormat": "output"
+          "legendFormat": "{{requested_model}} output"
         }
       ],
       "title": "Group tokens, 24h (proxy)",
       "type": "stat",
-      "description": "Token volume through the local model groups as counted by the proxy. Covers both engines together."
+      "description": "Token volume by requested LiteLLM model group, regardless of the engine that serves it."
     },
     {
       "datasource": {
@@ -2405,7 +2900,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 54
+        "y": 65
       },
       "id": 24,
       "options": {
@@ -2426,7 +2921,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (litellm_model_name) (rate(litellm_deployment_failure_responses_total{api_base=~\".*(gufo|strata).*\"}[$__rate_interval]))",
+          "expr": "sum by (litellm_model_name) (rate(litellm_deployment_failure_responses_total{api_base=~\".*(gufo|strata|layla).*\"}[$__rate_interval]))",
           "instant": false,
           "range": true,
           "refId": "A",
@@ -2437,7 +2932,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (litellm_model_name) (rate(litellm_deployment_cooled_down_total{api_base=~\".*(gufo|strata).*\"}[$__rate_interval])) or (0 * sum by (litellm_model_name) (rate(litellm_deployment_total_requests_total{api_base=~\".*(gufo|strata).*\"}[$__rate_interval])))",
+          "expr": "sum by (litellm_model_name) (rate(litellm_deployment_cooled_down_total{api_base=~\".*(gufo|strata|layla).*\"}[$__rate_interval])) or (0 * sum by (litellm_model_name) (rate(litellm_deployment_total_requests_total{api_base=~\".*(gufo|strata|layla).*\"}[$__rate_interval])))",
           "instant": false,
           "range": true,
           "refId": "B",
@@ -2452,7 +2947,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Silicon pressure on both boxes. Strata reports its own GPU gauges; Gufo's come from the node exporter on skirk (GTT pressure is on the ROCm node dashboard).",
+      "description": "GPU gauges from Strata, Skirk, and Layla. Layla reports render and compute engine activity separately. Its shared-memory percentage uses the kernel-reported pool, not the inference runtime's memory budget.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2506,7 +3001,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 54
+        "y": 65
       },
       "id": 25,
       "options": {
@@ -2554,6 +3049,28 @@
           "range": true,
           "refId": "C",
           "legendFormat": "QFN Gufo util %"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (engine) (100 * drm_engine_utilization_ratio{job=\"drm-exporter\", nodename=\"layla\", engine=~\"ccs|rcs\"})",
+          "instant": false,
+          "range": true,
+          "refId": "D",
+          "legendFormat": "Layla {{engine}} busy %"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "100 * drm_memory_used_bytes{job=\"drm-exporter\", nodename=\"layla\", pool=\"smem\"} / (drm_memory_total_bytes{job=\"drm-exporter\", nodename=\"layla\", pool=\"smem\"} > 0)",
+          "instant": false,
+          "range": true,
+          "refId": "E",
+          "legendFormat": "Layla shared GPU memory %"
         }
       ],
       "title": "GPU utilisation and memory",
@@ -2585,7 +3102,7 @@
     "to": "now"
   },
   "timezone": "browser",
-  "title": "Local engines (QFN Gufo + Qwen4 Strata)",
+  "title": "Local engines (QFN Gufo + Qwen4 Strata + Qwen4 Layla)",
   "uid": "qfn-engines",
   "version": 1
 }
