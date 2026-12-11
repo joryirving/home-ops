@@ -52,7 +52,8 @@ spec:
   # realistic 8K contexts (~2.8-5.5 t/s delivered) while dflash2 delivers ~18 t/s across
   # two concurrent streams. Context: int8 KV is ~13.3 KiB/token (10/40 layers carry KV
   # plus an indexer cache); 204800 aggregate = ~2.7 GB of KV on device.
-  # Role: Utility (Qwen3.5-4B) replacement pool, kept separate from the main qwen4-35b pool.
+  # Role: batch/background pool exposed as LiteLLM qwen4-35b-slow (utilityModel,
+  # Lossless Claw summary/expansion), one-way fallback to qwen4-35b on Ganyu.
   # Context bound invariant: ggml SYCL lightning-indexer launches 16 x n_tokens x pooled-K
   # work-items against an int id-query ceiling (ggml-org/llama.cpp#34326); with both slots
   # full in one ubatch (204800/4 pools) the launch is 1.68e9 < 2^31. Crash measured on this

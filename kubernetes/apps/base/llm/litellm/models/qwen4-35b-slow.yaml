@@ -1,0 +1,47 @@
+---
+# Layla batch/background pool. Group order makes Ganyu a one-way fallback:
+# qwen4-35b-slow degrades to the main pool, main qwen4-35b never routes to Layla.
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMModel
+metadata:
+  name: qwen4-35b-slow
+spec:
+  modelName: qwen4-35b-slow
+  proxyRef: litellm
+  params:
+    model: openai/qwen4-35b-layla
+    apiBase: http://qwen4-35b-layla.llm.svc.cluster.local:8080/v1
+    apiKey: sk-llmkube-noauth
+    additional:
+      temperature: 1.0
+      top_p: 0.95
+      top_k: 20
+      order: 2
+      max_parallel_requests: 2
+  info:
+    mode: chat
+    maxInputTokens: 86016
+    maxOutputTokens: 16384
+    supportsFunctionCalling: true
+---
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMModel
+metadata:
+  name: qwen4-35b-slow-fallback
+spec:
+  modelName: qwen4-35b-slow
+  proxyRef: litellm
+  params:
+    model: openai/qwen4-35b-a3b-ud-iq4_xs
+    apiBase: http://qwen4-35b-strata.llm.svc.cluster.local:8080/v1
+    apiKey: sk-llmkube-noauth
+    additional:
+      temperature: 1.0
+      top_p: 0.95
+      top_k: 20
+      order: 1
+  info:
+    mode: chat
+    maxInputTokens: 360448
+    maxOutputTokens: 16384
+    supportsFunctionCalling: true
