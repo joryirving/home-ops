@@ -39,25 +39,6 @@ spec:
   modelRef: qwen4-35b-layla
   runtime: llamacpp
   image: ghcr.io/ggml-org/llama.cpp:server-intel@sha256:199f73b68a2001be79b49789a4ab7ec0cf1e00546ecd6c2e69ffe39612beda99
-  # The 2026-12-09 unsloth revision moved the December 7 MTP update into the shards
-  # (graftable via MTP/graft_mtp.py) and added the Q8_0 Engram shard shared with the
-  # Q6_K-family quants. llama.cpp #33940 (BF16 ple_conv1d GEMM fallback) does not apply
-  # to unsloth exports: blk.1.ple_conv1d.weight is F16 here, verified in the GGUF header.
-  # Placement: attention and MoE experts stay on the iGPU; only the Q8_0 Engram stays
-  # lazy and disk-backed. The SYCL device exposes ~34 GiB of the UMA pool (KMD usable
-  # x0.94 NEO headroom per intel/compute-runtime DEVICE_MEMORY_ACCOUNTING.md), enough
-  # for the ~19 GiB backbone + KV; USM system allocations are unsupported by the device
-  # (measured). Vulkan on the same build and config decodes at ~4.8 t/s - SYCL required.
-  # Draft-dflash2 amortises per-token forward passes: undrafted decode collapses at
-  # realistic 8K contexts (~2.8-5.5 t/s delivered) while dflash2 delivers ~18 t/s across
-  # two concurrent streams. Context: int8 KV is ~13.3 KiB/token (10/40 layers carry KV
-  # plus an indexer cache); 204800 aggregate = ~2.7 GB of KV on device.
-  # Role: batch/background pool exposed as LiteLLM qwen4-35b-slow (utilityModel,
-  # Lossless Claw summary/expansion), one-way fallback to qwen4-35b on Ganyu.
-  # Context bound invariant: ggml SYCL lightning-indexer launches 16 x n_tokens x pooled-K
-  # work-items against an int id-query ceiling (ggml-org/llama.cpp#34326); with both slots
-  # full in one ubatch (204800/4 pools) the launch is 1.68e9 < 2^31. Crash measured on this
-  # build at ~262k depth; do not raise contextSize past 204800 until #34326 is fixed upstream.
   extraArgs:
     - --cont-batching
     - --flash-attn
@@ -119,6 +100,9 @@ spec:
     type: ClusterIP
   probeOverrides:
     startup:
+      httpGet:
+        path: /health
+        port: 8080
       periodSeconds: 10
       failureThreshold: 360
     liveness:
