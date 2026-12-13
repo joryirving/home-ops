@@ -48,7 +48,7 @@ spec:
     - --port
     - "8080"
     - --sessions
-    - "2"
+    - "3"
     - --max-request-bytes
     - "67108864"
     - --model
@@ -58,11 +58,7 @@ spec:
     - --served-model-name
     - qwen3.8-flash-next
     - --context
-    - "307200"
-    # Dynamic YaRN: sessions stay native (byte-identical) up to 262,144 tokens
-    # and take the smallest covering factor past that, capped at 307,200/262,144
-    # (~1.172). Without the flag gufo refuses any --context above 262,144.
-    - --enable-yarn
+    - "262144"
     - --max-tokens
     - "65536"
     - --speculative
@@ -86,13 +82,13 @@ spec:
     - --preserve-thinking
     - "off"
     - --cache-ram-bytes
-    - "21474836480"
+    - "17179869184"
     - --cache-disk
     - /cache/continuation
     - --cache-disk-bytes
     - "274877906944"
   skipModelInit: true
-  contextSize: 307200
+  contextSize: 262144
   rolloutPolicy:
     waitForIdle: true
     idleTimeoutSeconds: 86400
