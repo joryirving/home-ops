@@ -234,13 +234,13 @@ The repository Actions variable `FALLBACK_MODEL` is `MiniMax-M3.1-Flash` (read 2
 | `MiniMax-M2.7` | Legacy client entry | No active LiteLLMModel CR | 204800 declared by client | Not a configured proxy backend. Old cron entries require separate verification |
 | `glm-5.4`             | GLM Coding Lite + Neuralwatt    | glm-5.4 (Z.AI), glm-5.3 (Neuralwatt)        | 1M       | Hermes fallback; manual. `frontier-pool` rung 3 is a separate deployment of GLM-5.3. Falls back to Neuralwatt `glm-5.3` (order 2)    |
 | `glm-5.3-flash`       | GLM Coding Lite + Neuralwatt | glm-5.3-flash (Z.AI), DeepSeek V4.1 Flash (Neuralwatt) | 1M       | OpenClaw Miso/main primary; `oracle` role; Courier `frontier` coordinator. Neuralwatt rung (order 3) serves DeepSeek V4.1 Flash if Z.AI fails                                                     |
-| `chatgpt/gpt-6.2-astra` | ChatGPT Plus                      | gpt-6.2-astra (Codex/OAuth)                 | 272k*    | Direct alias; `frontier-pool` rung 2                                                          |
+| `chatgpt/gpt-6.3-astra` | ChatGPT Plus                      | gpt-6.3-astra (Codex/OAuth)                 | 272k*    | Direct alias; `frontier-pool` rung 2                                                          |
 | `chatgpt/gpt-6.2-sol` | ChatGPT Plus                      | gpt-6.2-sol (Codex/OAuth)                   | 272k     | Direct alias; `reasoning-pool` rung 2                                                         |
 | `chatgpt/gpt-6-luna`  | ChatGPT Plus                      | gpt-6-luna (Codex/OAuth)                    | 272k     | Direct alias defaults to `max`; implementation lead defaults to `high`                                |
 | `kimi-k2.8`           | Kimi Coding                       | kimi-for-coding                             | 262k     | Coding subscription; `reasoning-pool` rung 1 is a separate deployment                         |
 | `kimi-k3.1`             | Kimi Coding                       | k3                                          | 1M       | Frontier Kimi lane; `frontier-pool` rung 1 is a separate deployment                           |
 
-\* `gpt-6.2-astra`'s real window is 1.05M, but a prompt past 272k reprices the *entire* request at
+\* `gpt-6.3-astra`'s real window is 1.05M, but a prompt past 272k reprices the *entire* request at
 2x input/cache and 1.5x output, so it is declared at the cheap ceiling. Raise it deliberately if a
 long-context call is ever worth the multiplier.
 
