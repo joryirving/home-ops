@@ -21,15 +21,15 @@ Do not infer provider quota units from LiteLLM token counters or add cached inpu
 13:04 and 18:04; this is observed proxy traffic, not a complete consumer ledger or provider quota
 accounting.
 
-Neuralwatt supplies a subscription plan as the sole `dsv4.1f` provider; the $1/day LiteLLM cap was removed when the account moved off pay-as-you-go on 2026-11-20.
+MiniMax supplies `dsv4.1f` (order 1, `DeepSeek-Flash`) with Neuralwatt as fallback (order 2); the $1/day Neuralwatt LiteLLM cap was removed when the account moved off pay-as-you-go on 2026-11-20.
 
 | Plan                | Price                                        | Cap                                                          | Reset                              | Models                                                | Primary use                                                                                               |
 | ------------------- | -------------------------------------------- | ------------------------------------------------------------ | ---------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | **ChatGPT Plus**    | ~$25 CAD/mo                                  | unpublished rolling + weekly quota, with tier-weighted usage | rolling (3h chat) + weekly (Codex) | GPT-6.3 Astra, 6.2 Sol, 6.1 Terra, 6 Luna           | Astra `frontier-pool` rung 2; Terra `reasoning-pool` rung 2; Luna `implementation-pool` lead                |
-| **MiniMax Plus**    | ~$200 USD/yr ($20/mo, annual = 2mo free)     | legacy Token Plan; observed quota rejections despite grandfathered benefit            | rolling 5h                         | M3.1 Flash (primary), M3, M2.7 (retires 2026-11-18) — Anthropic endpoint | Agentic reasoning workhorse (`MiniMax-M3.1-Flash`); M2.7 auto-reroutes to M3.1 from 2026-10-19     |
+| **MiniMax Plus**    | ~$200 USD/yr ($20/mo, annual = 2mo free)     | legacy Token Plan; observed quota rejections despite grandfathered benefit            | rolling 5h                         | M3.1 Flash (primary), M3, M2.7 (retires 2026-11-18), DeepSeek-Flash — Anthropic endpoint | Agentic reasoning workhorse (`MiniMax-M3.1-Flash`); M2.7 auto-reroutes to M3.1 from 2026-10-19     |
 | **GLM Coding Lite** | ~$151 USD/yr (promotional, region-dependent) | ~80 prompts / 5h                                             | rolling 5h                         | GLM-5.3 and GLM-5.3-Flash on the Z.AI coding endpoint | `frontier-pool` rung 3 (GLM-5.3); `glm-5.3-flash` on Z.AI (Flash)                             |
 | **Kimi Coding**     | ~$180 USD/yr ($15/mo; ~$261 CAD/12mo)        | plan allowance                                               | plan-defined                       | Kimi K2.8 Preview Code, Kimi K3                               | `frontier-pool` lead (K3); `reasoning-pool` lead (K2.7)                                                   |
-| **Neuralwatt**      | subscription (was pay-per-use, $5/kWh energy billing) | plan allowance; no LiteLLM budget cap | plan-defined | DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3-Flash | `dsv4.1f` sole provider; fallback behind Z.AI on `glm-5.4`, `glm-5.3-flash`, and ordered pools |
+| **Neuralwatt**      | subscription (was pay-per-use, $5/kWh energy billing) | plan allowance; no LiteLLM budget cap | plan-defined | DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3-Flash | `dsv4.1f` rung 2; fallback behind Z.AI on `glm-5.4`, `glm-5.3-flash`, and ordered pools |
 
 Retired 2026-08-25: **Opencode Go** ($10 USD/mo gateway; DeepSeek V4 Flash/Pro, MiMo v2.5/Pro,
 Qwen3.8-Max) and **Moonshot** (pay-per-use Kimi fallback behind Kimi Coding).
@@ -257,7 +257,8 @@ account moved from pay-as-you-go to a subscription and the cap was removed.
 
 | Model group       | Rung                | Order | Provider   |
 | ----------------- | ------------------- | ----- | ---------- |
-| `dsv4.1f`         | sole                | 2     | Neuralwatt |
+| `dsv4.1f`         | MiniMax (DeepSeek-Flash) | 1     | MiniMax    |
+| `dsv4.1f`         | Neuralwatt          | 2     | Neuralwatt |
 | `glm-5.4`         | Z.AI                | 1     | Z.AI       |
 | `glm-5.4`         | Neuralwatt (5.3)   | 2     | Neuralwatt |
 | `glm-5.3-flash`   | Z.AI                | 1     | Z.AI       |
@@ -265,8 +266,8 @@ account moved from pay-as-you-go to a subscription and the cap was removed.
 | `reasoning-pool`  | GLM Flash, Z.AI     | 4     | Z.AI       |
 | `reasoning-pool`  | GLM Flash, Neuralwatt | 5   | Neuralwatt |
 
-`dsv4.1f` replaced `dsv4f` on 2026-09-26 (#10533). Consumers: OpenClaw and Hermes fallback
-chains. The `auto` complexity router was torn out on 2026-11-20 — unused (2 calls in 30 days)
+`dsv4.1f` replaced `dsv4f` on 2026-09-26 (#10533). Consumers: OpenClaw, Paseo, and Courier.
+The `auto` complexity router was torn out on 2026-11-20 — unused (2 calls in 30 days)
 and untrusted; its LiteLLMModel and fallback entry are gone.
 
 Every Neuralwatt rung behind Z.AI serves only when the Z.AI rung fails and its deployment is
@@ -809,7 +810,7 @@ Client arguments can override these defaults. An enforced override requires sepa
 Effort consumes subscription allowance, so defaults are a quota/quality decision.
 
 The remaining DeepSeek notes are historical. They describe retired `dsv4f` routes, not current fallback instructions.
-The active `dsv4.1f` alias has a Neuralwatt deployment, with no thinking override or alias-level router fallback.
+The active `dsv4.1f` alias has a MiniMax deployment (order 1) and a Neuralwatt deployment (order 2), with no thinking override or alias-level router fallback.
 
 **DeepSeek V4 Flash runs with thinking default-on.** Historical (`dsv4f` retired 2026-09-26;
 `dsv4.1f` sets no thinking override and has no router fallback of its own). The
