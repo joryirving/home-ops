@@ -21,15 +21,15 @@ Do not infer provider quota units from LiteLLM token counters or add cached inpu
 13:04 and 18:04; this is observed proxy traffic, not a complete consumer ledger or provider quota
 accounting.
 
-Neuralwatt supplies a subscription plan as the sole `dsv4.1f` provider; the $1/day LiteLLM cap was removed when the account moved off pay-as-you-go on 2026-11-20.
+MiniMax supplies `dsv4.1f` (order 1, `DeepSeek-Flash`) with Neuralwatt as fallback (order 2); the $1/day Neuralwatt LiteLLM cap was removed when the account moved off pay-as-you-go on 2026-11-20.
 
 | Plan                | Price                                        | Cap                                                          | Reset                              | Models                                                | Primary use                                                                                               |
 | ------------------- | -------------------------------------------- | ------------------------------------------------------------ | ---------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| **ChatGPT Plus**    | ~$25 CAD/mo                                  | unpublished rolling + weekly quota, with tier-weighted usage | rolling (3h chat) + weekly (Codex) | GPT-6.2 Astra, 6.2 Sol, 6.1 Terra, 6 Luna           | Astra `frontier-pool` rung 2; Terra `reasoning-pool` rung 2; Luna `implementation-pool` lead                |
-| **MiniMax Plus**    | ~$200 USD/yr ($20/mo, annual = 2mo free)     | legacy Token Plan; observed quota rejections despite grandfathered benefit            | rolling 5h                         | M3.1 Flash (primary), M3, M2.7 (retires 2026-11-18) — Anthropic endpoint | Agentic reasoning workhorse (`MiniMax-M3.1-Flash`); M2.7 auto-reroutes to M3.1 from 2026-10-19     |
+| **ChatGPT Plus**    | ~$25 CAD/mo                                  | unpublished rolling + weekly quota, with tier-weighted usage | rolling (3h chat) + weekly (Codex) | GPT-6.3 Astra, 6.2 Sol, 6.1 Terra, 6 Luna           | Astra `frontier-pool` rung 2; Terra `reasoning-pool` rung 2; Luna `implementation-pool` lead                |
+| **MiniMax Plus**    | ~$200 USD/yr ($20/mo, annual = 2mo free)     | legacy Token Plan; observed quota rejections despite grandfathered benefit            | rolling 5h                         | M3.1 Flash (primary), M3, M2.7 (retires 2026-11-18), DeepSeek-Flash — Anthropic endpoint | Agentic reasoning workhorse (`MiniMax-M3.1-Flash`); M2.7 auto-reroutes to M3.1 from 2026-10-19     |
 | **GLM Coding Lite** | ~$151 USD/yr (promotional, region-dependent) | ~80 prompts / 5h                                             | rolling 5h                         | GLM-5.3 and GLM-5.3-Flash on the Z.AI coding endpoint | `frontier-pool` rung 3 (GLM-5.3); `glm-5.3-flash` on Z.AI (Flash)                             |
 | **Kimi Coding**     | ~$180 USD/yr ($15/mo; ~$261 CAD/12mo)        | plan allowance                                               | plan-defined                       | Kimi K2.8 Preview Code, Kimi K3                               | `frontier-pool` lead (K3); `reasoning-pool` lead (K2.7)                                                   |
-| **Neuralwatt**      | subscription (was pay-per-use, $5/kWh energy billing) | plan allowance; no LiteLLM budget cap | plan-defined | DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3-Flash | `dsv4.1f` sole provider; fallback behind Z.AI on `glm-5.4`, `glm-5.3-flash`, and ordered pools |
+| **Neuralwatt**      | subscription (was pay-per-use, $5/kWh energy billing) | plan allowance; no LiteLLM budget cap | plan-defined | DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3-Flash | `dsv4.1f` rung 2; fallback behind Z.AI on `glm-5.4`, `glm-5.3-flash`, and ordered pools |
 
 Retired 2026-08-25: **Opencode Go** ($10 USD/mo gateway; DeepSeek V4 Flash/Pro, MiMo v2.5/Pro,
 Qwen3.8-Max) and **Moonshot** (pay-per-use Kimi fallback behind Kimi Coding).
@@ -234,15 +234,15 @@ The repository Actions variable `FALLBACK_MODEL` is `MiniMax-M3.1-Flash` (read 2
 | `MiniMax-M2.7` | Legacy client entry | No active LiteLLMModel CR | 204800 declared by client | Not a configured proxy backend. Old cron entries require separate verification |
 | `glm-5.4`             | GLM Coding Lite + Neuralwatt    | glm-5.4 (Z.AI), glm-5.3 (Neuralwatt)        | 1M       | Hermes fallback; manual. `frontier-pool` rung 3 is a separate deployment of GLM-5.3. Falls back to Neuralwatt `glm-5.3` (order 2)    |
 | `glm-5.3-flash`       | GLM Coding Lite + Neuralwatt | glm-5.3-flash (Z.AI), DeepSeek V4.1 Flash (Neuralwatt) | 1M       | OpenClaw Miso/main primary; `oracle` role; Courier `frontier` coordinator. Neuralwatt rung (order 3) serves DeepSeek V4.1 Flash if Z.AI fails                                                     |
-| `chatgpt/gpt-6.3-astra` | ChatGPT Plus                      | gpt-6.3-astra (Codex/OAuth)                 | 272k*    | Direct alias; `frontier-pool` rung 2                                                          |
+| `chatgpt/gpt-6.3-astra` | ChatGPT Plus                      | gpt-6.3-astra (Codex/OAuth)                 | 384k*    | Direct alias; `frontier-pool` rung 2                                                          |
 | `chatgpt/gpt-6.2-sol` | ChatGPT Plus                      | gpt-6.2-sol (Codex/OAuth)                   | 272k     | Direct alias; `reasoning-pool` rung 2                                                         |
 | `chatgpt/gpt-6-luna`  | ChatGPT Plus                      | gpt-6-luna (Codex/OAuth)                    | 272k     | Direct alias defaults to `max`; implementation lead defaults to `high`                                |
 | `kimi-k2.8`           | Kimi Coding                       | kimi-for-coding                             | 262k     | Coding subscription; `reasoning-pool` rung 1 is a separate deployment                         |
 | `kimi-k3.1`             | Kimi Coding                       | k3                                          | 1M       | Frontier Kimi lane; `frontier-pool` rung 1 is a separate deployment                           |
 
-\* `gpt-6.3-astra`'s real window is 1.05M, but a prompt past 272k reprices the *entire* request at
-2x input/cache and 1.5x output, so it is declared at the cheap ceiling. Raise it deliberately if a
-long-context call is ever worth the multiplier.
+\* `gpt-6.3-astra`'s real window is 1.05M. The repricing of the *entire* request past 272k (2x
+input/cache, 1.5x output) does not apply on the subscription path, so it is declared at 384k.
+Revisit the ceiling if the terms change.
 
 **Moonshot is gone** (2026-08-25). Its credits were deliberately drained rather than topped up, so
 `kimi-k2.8` and `kimi-k3.1` are single-rung on the Kimi Coding subscription with no PAYG rung beneath and
@@ -257,7 +257,8 @@ account moved from pay-as-you-go to a subscription and the cap was removed.
 
 | Model group       | Rung                | Order | Provider   |
 | ----------------- | ------------------- | ----- | ---------- |
-| `dsv4.1f`         | sole                | 2     | Neuralwatt |
+| `dsv4.1f`         | MiniMax (DeepSeek-Flash) | 1     | MiniMax    |
+| `dsv4.1f`         | Neuralwatt          | 2     | Neuralwatt |
 | `glm-5.4`         | Z.AI                | 1     | Z.AI       |
 | `glm-5.4`         | Neuralwatt (5.3)   | 2     | Neuralwatt |
 | `glm-5.3-flash`   | Z.AI                | 1     | Z.AI       |
@@ -265,8 +266,8 @@ account moved from pay-as-you-go to a subscription and the cap was removed.
 | `reasoning-pool`  | GLM Flash, Z.AI     | 4     | Z.AI       |
 | `reasoning-pool`  | GLM Flash, Neuralwatt | 5   | Neuralwatt |
 
-`dsv4.1f` replaced `dsv4f` on 2026-09-26 (#10533). Consumers: OpenClaw and Hermes fallback
-chains. The `auto` complexity router was torn out on 2026-11-20 — unused (2 calls in 30 days)
+`dsv4.1f` replaced `dsv4f` on 2026-09-26 (#10533). Consumers: OpenClaw, Paseo, and Courier.
+The `auto` complexity router was torn out on 2026-11-20 — unused (2 calls in 30 days)
 and untrusted; its LiteLLMModel and fallback entry are gone.
 
 Every Neuralwatt rung behind Z.AI serves only when the Z.AI rung fails and its deployment is
@@ -302,7 +303,7 @@ Leave output room inside the backend total context, even when metadata lists sep
 
 | Pool | Ordered members | Effort defaults | Policy |
 | --- | --- | --- | --- |
-| `frontier-pool` | Kimi K3.1 Pro -> GPT-6.2 Astra -> GLM-5.3 (Z.AI) | No effort pin | Frontier escalation; three rungs, no DeepSeek floor |
+| `frontier-pool` | Kimi K3.1 Pro -> GPT-6.3 Astra -> GLM-5.3 (Z.AI) | No effort pin | Frontier escalation; three rungs, no DeepSeek floor |
 | `reasoning-pool` | Kimi K2.8 Preview -> GPT-6.1 Terra -> GLM Flash (Z.AI -> Neuralwatt) -> Flash-Next | K2.8 drops `reasoning_effort` | Planning and hard debugging, then local fallback |
 | `implementation-pool` | GPT-6 Luna -> `qwen3.8-flash-next` | Luna `high` | Implementation after the approach is settled |
 | `qwen3.8-flash-next` | Flash-Next (Gufo and Strata) | Thinking recipe | Agent/thinking lane and Dispatch issue grooming |
@@ -789,10 +790,10 @@ References: LiteLLM [Auto Routing](https://docs.litellm.ai/docs/proxy/auto_routi
 
 ## Frontier pool
 
-`frontier-pool` is the explicit frontier escalation alias. Its strict order is Kimi K3, GPT-6.2 Astra, then GLM-5.3 on Z.AI.
+`frontier-pool` is the explicit frontier escalation alias. Its strict order is Kimi K3, GPT-6.3 Astra, then GLM-5.3 on Z.AI.
 It has no MiniMax, DeepSeek, or local floor. If all three rungs fail, the request fails instead of degrading to the reasoning lane.
 Terra is in the reasoning pool and is also a direct alias. Both use the same ChatGPT allowance.
-Opencode declares a 272000-token ceiling for frontier, matching Astra's declared input ceiling.
+Opencode declares a 272000-token ceiling for frontier, set by its tightest rung (Kimi K3.1 Pro at 262144).
 
 Failover can change which model answers. Inspect LiteLLM deployment logs or response model identifiers rather than assume the first rung served the request.
 Kimi historically signals exhaustion with HTTP 403, not only 429. The historical source investigation found ordered fallback after retries, without cooldown for 403.
@@ -809,7 +810,7 @@ Client arguments can override these defaults. An enforced override requires sepa
 Effort consumes subscription allowance, so defaults are a quota/quality decision.
 
 The remaining DeepSeek notes are historical. They describe retired `dsv4f` routes, not current fallback instructions.
-The active `dsv4.1f` alias has a Neuralwatt deployment, with no thinking override or alias-level router fallback.
+The active `dsv4.1f` alias has a MiniMax deployment (order 1) and a Neuralwatt deployment (order 2), with no thinking override or alias-level router fallback.
 
 **DeepSeek V4 Flash runs with thinking default-on.** Historical (`dsv4f` retired 2026-09-26;
 `dsv4.1f` sets no thinking override and has no router fallback of its own). The
