@@ -20,6 +20,7 @@ spec:
           [{
             "name": "multus-vpn",
             "namespace": "network",
+            "interface": "net1",
             "ips": ["10.69.90.3/24"]
           }]
       securityContext:
@@ -43,6 +44,39 @@ spec:
       sabnzbd:
         annotations:
           reloader.stakater.com/auto: "true"
+        initContainers:
+          vpn-guard:
+            image:
+              repository: docker.io/nicolaka/netshoot
+              tag: v0.17@sha256:7c6d613e96cbd29bc74f2d1d35035eeb2ec5e7b1cfbbc3277bd697bc3db7b40a
+            args:
+              # Filter the final egress interface even if the pod routes change.
+              - |
+                destroy table inet vpn_guard
+                table inet vpn_guard {
+                  chain egress {
+                    type filter hook postrouting priority filter; policy drop;
+                    oifname "lo" accept
+                    oifname "eth0" ip saddr 10.42.0.0/16 ip daddr { 10.42.0.0/16, 10.43.0.0/16, 10.69.1.0/24 } accept
+                    oifname "net1" ip saddr 10.69.90.3 accept
+                    counter drop
+                  }
+                }
+            command: [nft]
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 64Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                add: ["NET_ADMIN"]
+                drop: ["ALL"]
+              readOnlyRootFilesystem: true
+              runAsNonRoot: false
+              runAsUser: 0
         containers:
           app:
             image:
@@ -80,17 +114,31 @@ spec:
                 memory: 100Mi
               limits:
                 memory: 12Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
     persistence:
       config:
         existingClaim: "{{ .Release.Name }}"
+        advancedMounts:
+          sabnzbd:
+            app:
+              - path: /config
       media:
         type: nfs
         server: voyager.internal
         path: /mnt/akademiya/data
-        globalMounts:
-          - path: /media/Downloads
+        advancedMounts:
+          sabnzbd:
+            app:
+              - path: /media/Downloads
       tmp:
         type: emptyDir
+        advancedMounts:
+          sabnzbd:
+            app:
+              - path: /tmp
     route:
       app:
         hostnames: ["sab.jory.dev"]
