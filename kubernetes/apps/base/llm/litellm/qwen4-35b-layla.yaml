@@ -15,6 +15,12 @@ spec:
   format: gguf
   hardware:
     accelerator: intel
+    gpu:
+      enabled: true
+      resourceClaims:
+        - name: gpu
+          resourceClaimTemplateName: llama-intel-gpu
+      vendor: intel
   modelCache:
     claimName: llmkube-layla-cache
   prefetch: true
@@ -69,15 +75,9 @@ spec:
     - name: XESTRATA_UMA_HEADROOM_GIB
       value: "4"
   extraVolumeMounts:
-    - name: render
-      mountPath: /dev/dri/renderD128
     - name: work
       mountPath: /work
   extraVolumes:
-    - name: render
-      hostPath:
-        path: /dev/dri/renderD128
-        type: CharDevice
     - name: work
       emptyDir: {}
   image: ghcr.io/joryirving/xestrata-rie@sha256:85db32676f23e2c47b00fe639910a796943b82659d3ef2da6b0c5e5d28d67b94
