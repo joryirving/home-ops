@@ -4,24 +4,15 @@ kind: Model
 metadata:
   name: qwen4-35b-layla
 spec:
-  source: hf://unsloth/Qwen4-35B-A3B-GGUF@3260a77d6f04ad2a5b227b1915b6a1d148140fad
-  sourceSecretRef:
-    name: huggingface
+  fileSha256:
+    MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf: 09ee7bbed8eb6e8108c4d5eadbfb34f24e899a74ebae65a6675e7b0d660d7cf6
+    UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf: 9ac1d6d207656af457571f7acd06896f0af1a71c40cd14ea1c99d2c1d2bd1832
+    UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf: 419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4
   files:
     - UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
-    - engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file
-    - MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf
-    # XeStrata engine: shard 2 is its PLE table, the standalone MTP head feeds tools/mtp_rt.py
     - UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf
     - MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf
-  fileSha256:
-    UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf: 9ac1d6d207656af457571f7acd06896f0af1a71c40cd14ea1c99d2c1d2bd1832
-    engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file: 0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec
-    MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf: 641fb7844ce537112ac48b6a73d24dc5069eddb206e8a4f9e2fe21511640546c
-    UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf: 419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4
-    MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf: 09ee7bbed8eb6e8108c4d5eadbfb34f24e899a74ebae65a6675e7b0d660d7cf6
   format: gguf
-  quantization: UD-IQ4_XS
   hardware:
     accelerator: intel
   modelCache:
@@ -33,267 +24,99 @@ spec:
     - effect: NoSchedule
       key: llm-workload
       operator: Exists
+  quantization: UD-IQ4_XS
   reclaimPolicy: Retain
   refreshPolicy: IfNotPresent
+  source: hf://unsloth/Qwen4-35B-A3B-GGUF@3260a77d6f04ad2a5b227b1915b6a1d148140fad
+  sourceSecretRef:
+    name: huggingface
 ---
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: rie-work
-spec:
-  accessModes:
-    - ReadWriteOnce
-  storageClassName: local-hostpath
-  resources:
-    requests:
-      storage: 40Gi
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: qwen4-35b-layla-init
-data:
-  cpio_extract.py: |
-    #!/usr/bin/env python3
-    """cpio newc from stdin -> dir argv[1], keeping only *.so files (real + symlinks)."""
-    import os
-    import stat
-    import sys
-
-    dest = sys.argv[1]
-    raw = sys.stdin.buffer.read()
-    os.makedirs(dest, exist_ok=True)
-    p = 0
-    while p + 110 <= len(raw) and raw[p:p + 6] == b"070701":
-        h = raw[p:p + 110]
-        F = lambda o, l: int(h[o:o + l], 16)
-        mode, filesize, namesize = F(14, 8), F(54, 8), F(94, 8)
-        name = raw[p + 110:p + 110 + namesize - 1].decode(errors="replace")
-        p += 110 + namesize
-        p = (p + 3) & ~3
-        content = raw[p:p + filesize]
-        p += filesize
-        p = (p + 3) & ~3
-        if name == "TRAILER!!!":
-            break
-        base = os.path.basename(name)
-        if ".so" not in base:
-            continue
-        out = os.path.join(dest, base)
-        if os.path.islink(out) or os.path.exists(out):
-            os.remove(out)
-        if stat.S_ISLNK(mode):
-            os.symlink(content.decode(), out)
-        else:
-            with open(out, "wb") as f:
-                f.write(content)
-            os.chmod(out, 0o755)
-  init.sh: |
-    #!/bin/sh
-    # XeStrata engine init for qwen4-35b-layla: prepare artifacts once, then serve.
-    #   . /rie/init.sh prepare  |  . /rie/init.sh serve
-    # Model files land under /models/<cacheKey>/ (files as listed in the Model CR);
-    # the engine tree is /usr/lib/xestrata/engine, its Python service /usr/share/xestrata.
-    # The work PVC at /data/rie holds the built expert pack, MTP runtime, native libs
-    # and engine state; everything in it is rebuilt automatically when missing.
-
-    RIE_DATA=/data/rie
-    RIE_PACK="$RIE_DATA/packs/qwen4-35b-a3b-UD-IQ4_XS"
-    RIE_MTP="$RIE_DATA/mtp/rt-qwen4-35b-a3b"
-    RIE_CFG=/data/rie/engine.json
-    ENG=/usr/lib/xestrata/engine
-    XES=/usr/share/xestrata
-
-    # /models holds several cache dirs with same-named shards at different revisions.
-    # The right one holds the standalone MTP head; resolve it once.
-    rie_dir() { dirname "$(dirname "$(ls /models/*/MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf 2>/dev/null | head -1)")"; }
-    rie_shard() { D=$(rie_dir); [ -n "$D" ] && echo "$D/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-0000$1-of-00002.gguf"; }
-    mtp_gguf() { ls /models/*/MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf 2>/dev/null | head -1; }
-
-    if [ "$1" = prepare ]; then
-      set -e
-      cd "$XES"
-      export XESTRATA_GGUF_PY="$XES/third_party/main/llama.cpp/gguf-py"
-      shard1=$(rie_shard 1); shard2=$(rie_shard 2)
-      [ -n "$shard1" ] && [ -f "$shard1" ] || { echo "layla-init: cache dir (with MTP head) or shard 1 not found"; exit 1; }
-      [ -f "$shard2" ] || { echo "layla-init: shard 2 (PLE table) not found in $shard1 dir"; exit 1; }
-      if [ ! -f "$RIE_PACK/native_experts.txt" ]; then
-        echo "layla-init: packing experts from $shard1 (one-time)"
-        python3 tools/iq_pack.py --gguf "$shard1" --out "$RIE_PACK" --compat-bf16
-      fi
-      if [ ! -e "$RIE_DATA/native-libs/libblosc2.so.7" ]; then
-        mkdir -p "$RIE_DATA/native-libs"
-        # runtime compression libs the image lacks (the engine was built against the
-        # runner's libblosc2); the Level Zero adapter also needs libhwloc.so.15 or the
-        # SYCL runtime sees no GPU. Extract pinned Fedora 45 shared objects offline-after-first-run.
-        for pkg in blosc2 zlib-ng hwloc-libs; do
-          url=$(dnf repoquery --location "$pkg.x86_64" 2>/dev/null | grep x86_64 | head -1)
-          [ -n "$url" ] || case $pkg in
-            blosc2) url=https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/b/blosc2-2.22.0-3.fc45.x86_64.rpm;;
-            zlib-ng) url=https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/z/zlib-ng-2.3.3-6.fc45.x86_64.rpm;;
-            hwloc-libs) url=https://dl.fedoraproject.org/pub/fedora/linux/updates/45/Everything/Packages/h/hwloc-libs-2.16.0-1.fc45.x86_64.rpm;;
-          esac
-          curl -fsS --retry 3 --connect-timeout 20 -o /tmp/$pkg.rpm "$url" \
-            || { echo "layla-init: fetch $pkg failed ($url)"; exit 1; }
-          rpm2cpio /tmp/$pkg.rpm | python3 /rie/cpio_extract.py "$RIE_DATA/native-libs" >/dev/null
-        done
-        # the engine's SONAME is libblosc2.so.7 (runner build); fc45 ships .so.6
-        ln -sf libblosc2.so.2.22.0 "$RIE_DATA/native-libs/libblosc2.so.7"
-      fi
-      if [ ! -d "$RIE_MTP" ]; then
-        echo "layla-init: preparing MTP runtime (one-time)"
-        mtp_src=$(mtp_gguf)
-        [ -n "$mtp_src" ] || { echo "layla-init: standalone MTP gguf missing from Model files"; exit 1; }
-        mkdir -p "$(dirname "$RIE_MTP")"
-        python3 tools/mtp_rt.py --gguf "$mtp_src" --out "$RIE_MTP"
-        cp -f "$XES/data/draft_vocab.bin" "$RIE_MTP/draft_vocab.bin"
-        cp -f "$XES/data/draft_vocab_en.bin" "$RIE_MTP/draft_vocab_en.bin"
-      fi
-      exit 0
-    fi
-
-    # serve: write the engine run-config, then hand it to serve/server.py.
-    # Args mirror setup.py's qwen4 path: shard 2 is the PLE table for the UD-IQ4_XS
-    # pair; the Engram Q8_0 file is llama.cpp-format and NOT this engine's --ple-gguf.
-    # Defaults are the values validated on this node 2026-12-12..18 (see PR): expert
-    # cache 6144 leaves ~7 GiB VRAM headroom on the UMA board (auto-sizing evicts the
-    # verify-window graphs), one slot at 262144 ctx keeps the full expert cache.
-    # The CPU prefill share must be forced: the engine's own arm condition can never
-    # hold once the arena maps (UMA) and prefill silently drops ~45 % without it.
-    RIE_EXPERT_CACHE="${RIE_EXPERT_CACHE:-6144}"
-    RIE_SLOTS="${RIE_SLOTS:-1}"
-    RIE_MAXCTX="${RIE_MAXCTX:-262144}"
-    export XESTRATA_PREFILL_CPU_SHARE=auto
-    cat > "$RIE_CFG" <<EOF
-    {
-      "exe": "$ENG/xestrata-engine",
-      "args": [
-        "--pack", "$RIE_PACK",
-        "--native", "$(rie_shard 1)",
-        "--ple-gguf", "$(rie_shard 2)",
-        "--expert-profile", "$XES/data/expert-profile-qwen4-35b.bin",
-        "--expert-cache", "$RIE_EXPERT_CACHE",
-        "--prefill", "auto", "--spec", "auto", "--spec-min-p", "0.5",
-        "--mtp", "$RIE_MTP",
-        "--draft", "mtp",
-        "--kv", "int8",
-        "--max-context", "$RIE_MAXCTX"
-      ],
-      "cwd": "/data/rie/state",
-      "log": "$RIE_DATA/engine.log",
-      "tokenizer": "$RIE_PACK/tokenizer",
-      "model_name": "qwen4-35b-layla",
-      "family": "qwen4-35b-a3b",
-      "parallel": $RIE_SLOTS,
-      "lib_dirs": ["$ENG/lib", "$RIE_DATA/native-libs"]
-    }
-    EOF
-    mkdir -p /data/rie/state
-    cd "$XES"
-    # long prefill steps on a shared-pool iGPU must not trip the stall watchdog, and
-    # a cold first load (experts, PLE table from disk) can pass the 900 s default
-    export XESTRATA_WATCHDOG_S="${XESTRATA_WATCHDOG_S:-300}"
-    export XESTRATA_ENGINE_READY_S="${XESTRATA_ENGINE_READY_S:-3600}"
-    export XESTRATA_UMA_HEADROOM_GIB="${XESTRATA_UMA_HEADROOM_GIB:-4}"
-    export XESTRATA_MEMORY_LIMIT_MIB="${XESTRATA_MEMORY_LIMIT_MIB:-50000}"
-    # no API key + cluster-internal only: accept any Host (probes arrive as the svc DNS name)
-    export XESTRATA_ALLOWED_HOSTS="${XESTRATA_ALLOWED_HOSTS:-*}"
-    exec python3 serve/server.py --engine xestrata --config "$RIE_CFG" \
-      --host 0.0.0.0 --port 8080 --no-api-key
----
-# XeStrata engine on Layla, replacing llama.cpp (RIE-validated 2026-12-18): one slot,
-# 262144 ctx, int8 KV, MTP drafting, expert cache 6144, deferred refill slicing.
-# Serves the qwen4-35b-slow LiteLLM model unchanged (same Service DNS).
 apiVersion: inference.llmkube.dev/v1alpha1
 kind: InferenceService
 metadata:
   name: qwen4-35b-layla
+  annotations:
+    inference.llmkube.dev/idle-metric: vllm:num_requests_running
+    inference.llmkube.dev/idle-metric-path: /metrics?format=prometheus
 spec:
-  modelRef: qwen4-35b-layla
-  runtime: generic
-  image: ghcr.io/joryirving/xestrata-rie@sha256:5a3fe07cdefe9c22f3b4dc4c9c79f52545f7b8e34e1742adab6d73687e6bb8ca
-  imagePullPolicy: IfNotPresent
-  # generic runtime takes command/args verbatim; probes /health from serve/server.py
-  command: ["/bin/sh", "-c"]
   args:
-    - |
-      set -e
-      sh /rie/init.sh prepare
-      exec sh /rie/init.sh serve
-  contextSize: 204800
-  parallelSlots: 1
-  rolloutPolicy:
-    waitForIdle: true
-    idleTimeoutSeconds: 86400
-  replicas: 1
-  priority: high
-  nodeSelector:
-    kubernetes.io/hostname: layla
-  tolerations:
-    - key: llm-workload
-      operator: Exists
-      effect: NoSchedule
-  securityContext:
-    privileged: true
-  resources:
-    cpu: "10"
-    memory: 24Gi
-    memoryLimit: 56Gi
+    - --model
+    - $(LLMKUBE_MODEL_PATH)
+    - --ple
+    - $(LLMKUBE_MODEL_DIR)/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf
+    - --mtp
+    - $(LLMKUBE_MODEL_DIR)/MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf
+    - --context
+    - "262144"
+    - --expert-cache
+    - "6144"
+  containerPort: 8080
+  contextSize: 262144
+  endpoint:
+    port: 8080
+    type: ClusterIP
   env:
-    - name: RIE_EXPERT_CACHE
-      value: "6144"
-    - name: RIE_MAXCTX
-      value: "262144"
-    - name: RIE_SLOTS
-      value: "1"
-    - name: XESTRATA_SERVE_TIMING
-      value: "1"
+    - name: XESTRATA_ALLOWED_HOSTS
+      value: qwen4-35b-layla.llm.svc.cluster.local,qwen4-35b-layla.llm.svc,qwen4-35b-layla
+    - name: XESTRATA_MEMORY_LIMIT_MIB
+      value: "50000"
+    - name: XESTRATA_PREFILL_CPU_SHARE
+      value: auto
     - name: XESTRATA_REFILL_ASYNC
       value: "3"
-  modelCache:
-    claimName: llmkube-layla-cache
+    - name: XESTRATA_SERVE_TIMING
+      value: "1"
+    - name: XESTRATA_UMA_HEADROOM_GIB
+      value: "4"
+  extraVolumeMounts:
+    - name: render
+      mountPath: /dev/dri/renderD128
+    - name: work
+      mountPath: /work
   extraVolumes:
-    # runtime: generic does NOT auto-mount modelCache; mount the shared claims explicitly.
-    - name: model-cache
-      persistentVolumeClaim:
-        claimName: llmkube-layla-cache
     - name: render
       hostPath:
         path: /dev/dri/renderD128
         type: CharDevice
-    - name: engine-data
-      persistentVolumeClaim:
-        claimName: rie-work
-    - name: engine-init
-      configMap:
-        name: qwen4-35b-layla-init
-  extraVolumeMounts:
-    - name: model-cache
-      mountPath: /models
-    - name: render
-      mountPath: /dev/dri/renderD128
-    - name: engine-data
-      mountPath: /data/rie
-    - name: engine-init
-      mountPath: /rie
+    - name: work
+      emptyDir: {}
+  image: ghcr.io/joryirving/xestrata-rie@sha256:85db32676f23e2c47b00fe639910a796943b82659d3ef2da6b0c5e5d28d67b94
+  modelRef: qwen4-35b-layla
+  nodeSelector:
+    kubernetes.io/hostname: layla
+  parallelSlots: 1
+  priority: high
   probeOverrides:
-    startup:
+    liveness:
+      failureThreshold: 12
       httpGet:
         path: /health
         port: 8080
-      periodSeconds: 15
-      failureThreshold: 720
+      periodSeconds: 30
     readiness:
       httpGet:
         path: /health
         port: 8080
       periodSeconds: 10
-    liveness:
+    startup:
+      failureThreshold: 720
       httpGet:
         path: /health
         port: 8080
-      periodSeconds: 30
-      failureThreshold: 12
-  endpoint:
-    port: 8080
-    type: ClusterIP
+      periodSeconds: 15
+  replicas: 1
+  resources:
+    cpu: "10"
+    memory: 24Gi
+    memoryLimit: 56Gi
+  rolloutPolicy:
+    idleTimeoutSeconds: 86400
+    waitForIdle: true
+  runtime: generic
+  securityContext:
+    privileged: true
+  stageModel: true
+  tolerations:
+    - effect: NoSchedule
+      key: llm-workload
+      operator: Exists
