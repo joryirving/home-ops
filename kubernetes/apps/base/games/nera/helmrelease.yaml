@@ -1,0 +1,129 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: nera
+spec:
+  chart:
+    kind: OCIRepository
+    spec:
+      ref:
+        tag: 5.4.0
+      url: oci://ghcr.io/bjw-s-labs/helm/app-template
+  interval: 1h
+  dependsOn: []
+  values:
+    defaultPodOptions:
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+    controllers:
+      nera:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        initContainers:
+          init:
+            image:
+              repository: docker.io/library/alpine
+              tag: 3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+            command:
+              - sh
+              - -c
+              - |
+                set -euo pipefail
+                mkdir -p /voyagers_server/BoatGame/Saved/PersistedData/CustomConfig /voyagers_server/wineprefix
+        containers:
+          app:
+            image:
+              repository: athenadock/docker-of-nera
+              tag: 0.1.84@sha256:2a07e915739cd7da9706542d47d002eb25b0132c38f2ecdcc952ecd1cd70fa41
+            command:
+              - /bin/bash
+              - -c
+              - |
+                set -euo pipefail
+                # EOS must advertise the towonel edge, not the pod IP
+                EDGE_IP="$(getent ahostsv4 towonel.jory.dev | awk '{print $1; exit}')"
+                if [ -z "$EDGE_IP" ]; then
+                  echo "cannot resolve towonel.jory.dev" >&2
+                  exit 1
+                fi
+                export EOS_OVERRIDE_HOST_IP="$EDGE_IP"
+                steamcmd +force_install_dir /voyagers_server +login anonymous +app_update 3937860 validate +quit
+                exec xvfb-run -a wine /voyagers_server/BoatGame/Binaries/Win64/BoatGameServer-Win64-Shipping.exe -log -port=7777
+            env:
+              HOME: /voyagers_server
+              TZ: America/Edmonton
+              WINEDEBUG: -all
+              WINEPREFIX: /voyagers_server/wineprefix
+              WINEDLLOVERRIDES: mscoree,mshtml=
+            probes:
+              liveness:
+                enabled: false
+              readiness:
+                enabled: false
+              startup:
+                enabled: false
+            resources:
+              requests:
+                cpu: 1
+                memory: 4Gi
+              limits:
+                memory: 8Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+    persistence:
+      data:
+        existingClaim: "{{ .Release.Name }}"
+        advancedMounts:
+          nera:
+            app:
+              - path: /voyagers_server
+            init:
+              - path: /voyagers_server
+      game-config:
+        type: configMap
+        name: nera-config
+        advancedMounts:
+          nera:
+            app:
+              - path: /voyagers_server/BoatGame/Saved/PersistedData/CustomConfig/CustomGameUserSettings.ini
+                subPath: CustomGameUserSettings.ini
+      host-config:
+        type: secret
+        name: "{{ .Release.Name }}-secret"
+        advancedMounts:
+          nera:
+            app:
+              - path: /voyagers_server/BoatGame/Saved/PersistedData/CustomConfig/CustomHostServerUserSettings.ini
+                subPath: CustomHostServerUserSettings.ini
+    service:
+      app:
+        type: LoadBalancer
+        annotations:
+          lbipam.cilium.io/ips: 10.69.10.41
+          external-dns.kubernetes.io/hostname: nera.jory.dev
+          external-dns.kubernetes.io/target: towonel.jory.dev
+          external-dns.kubernetes.io/cloudflare-proxied: "false"
+          towonel.io/game.public-port: "7777"
+          towonel.io/game.udp: "true"
+          towonel.io/game2.public-port: "7778"
+          towonel.io/game2.udp: "true"
+          towonel.io/tunnel: enable
+          towonel.io/tunnel-ref: network/towonel-main
+        ports:
+          game:
+            enabled: true
+            port: 7777
+            protocol: UDP
+          game2:
+            enabled: true
+            port: 7778
+            protocol: UDP
