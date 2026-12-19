@@ -1,8 +1,8 @@
 ---
 # This file is copied by Ansible because doco-cd cannot manage itself.
 secrets:
-  api_secret:
-    file: /opt/doco-cd/api_secret
+  api_keys:
+    file: /opt/doco-cd/api_keys.yaml
   webhook_secret:
     file: /opt/doco-cd/webhook_secret
 
@@ -10,7 +10,7 @@ services:
   app:
     container_name: doco-cd
     environment:
-      API_SECRET_FILE: /run/secrets/api_secret
+      API_KEYS_FILE: /run/secrets/api_keys
       DEPLOY_CONFIG_BASE_DIR: ./docker/columbina/
       HTTP_PORT: 8880
       LOG_LEVEL: info
@@ -20,19 +20,10 @@ services:
           interval: 3600
       TZ: America/Edmonton
       WEBHOOK_SECRET_FILE: /run/secrets/webhook_secret
-    healthcheck:
-      test:
-        - CMD
-        - /doco-cd
-        - healthcheck
-      start_period: 15s
-      interval: 30s
-      timeout: 5s
-      retries: 3
     image: ghcr.io/kimdre/doco-cd:0.142.0@sha256:ac8bcb185d163290f3f53d6819e0f5393b93a1b3fe269dca1f30e881d4567ba9
     restart: unless-stopped
     secrets:
-      - api_secret
+      - api_keys
       - webhook_secret
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
