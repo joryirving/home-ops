@@ -54,7 +54,13 @@ spec:
                 fi
                 export EOS_OVERRIDE_HOST_IP="$EDGE_IP"
                 steamcmd +force_install_dir /voyagers_server +login anonymous +app_update 3937860 validate +quit
-                exec xvfb-run -a wine /voyagers_server/BoatGame/Binaries/Win64/BoatGameServer-Win64-Shipping.exe -log -port=7777
+                # Wait for Xvfb's readiness descriptor instead of a signal to PID 1.
+                if ! read -r -t 15 display < <(exec Xvfb -displayfd 3 -nolisten tcp 3>&1 >&2); then
+                  echo "Xvfb did not report a ready display" >&2
+                  exit 1
+                fi
+                export DISPLAY=":$display"
+                exec wine /voyagers_server/BoatGame/Binaries/Win64/BoatGameServer-Win64-Shipping.exe -log -port=7777
             env:
               HOME: /voyagers_server
               TZ: America/Edmonton
