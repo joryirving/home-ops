@@ -74,7 +74,7 @@ jobs:
       - name: Generate bot token
         if: github.event_name != 'issue_comment' || steps.prctx.outputs.eligible == 'true'
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.SAFFRON_CLIENT_ID }}
           private-key: ${{ secrets.SAFFRON_APP_PRIVATE_KEY }}
@@ -86,7 +86,7 @@ jobs:
       - name: Analyze PR with reusable AI reviewer
         if: github.event_name != 'issue_comment' || steps.prctx.outputs.eligible == 'true'
         id: analyze
-        uses: misospace/pr-reviewer-action@7a1a4d8e61f3c18687696919d55b6369794a6f1f # v3.11.2
+        uses: misospace/pr-reviewer-action@88d6d5dbae3f40e3cd998b7e6bfcc59c5a4fe3ef # v4.0.0
         env:
           PR_REVIEWER_GATE_HEAD_SHA: ${{ steps.prctx.outputs.head_sha }}
         with:
@@ -103,16 +103,8 @@ jobs:
           ai-model: ${{ vars.PRIMARY_MODEL }}
           ai-reasoning-effort: ${{ vars.REASONING_EFFORT }}
           ai-response-format: off # qwen3.8-flash-next(-chat) rejects response_format; schema enforcement returns per-profile upstream
-          ai-smart-api-format: ${{ vars.SMART_FORMAT }}
-          ai-smart-api-key: ${{ secrets.LITELLM_API_KEY }}
-          ai-smart-base-url: ${{ vars.LITELLM_URL }}
-          ai-smart-model: ${{ vars.SMART_MODEL }}
-          ai-specialist-anthropic-effort-support: 'true'
           allowed-source-hosts: "github.com,api.github.com,gitlab.com,registry.terraform.io,artifacthub.io,minecraft.net,www.minecraft.net,talos.dev,www.talos.dev,docs.siderolabs.com,search.jory.dev,api.osv.dev,osv.dev,nvd.nist.gov,www.cve.org,registry.npmjs.org,npmjs.com,www.npmjs.com,ghcr.io,hub.docker.com,docker.io,quay.io"
           ci-timeout-sec: "600"
-          claim-falsification: "true"
-          deep-review: auto # selective, advisory specialists; not every Renovate patch needs adversarial review
-          evidence-providers-file: .github/evidence-providers.json
           fallback-model-context-tokens: ${{ vars.FALLBACK_CONTEXT_TOKENS }}
           force-review: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
           github-token: ${{ steps.app-token.outputs.token }}
@@ -120,10 +112,8 @@ jobs:
           primary-model-context-tokens: ${{ vars.PRIMARY_CONTEXT_TOKENS }}
           publish-mode: review_verdict
           repository-skills: "true"
-          review-routing-mode: auto
           review-verbosity: concise
           search-url: "https://search.jory.dev/search"
-          smart-model-context-tokens: ${{ vars.SMART_CONTEXT_TOKENS }}
           standards-file-candidates: "AGENTS.md"
           tool-allowed-gh-api-repos: "*"
           upstream-link-mode: togithub # clickable upstream evidence without GitHub cross-repo mentions

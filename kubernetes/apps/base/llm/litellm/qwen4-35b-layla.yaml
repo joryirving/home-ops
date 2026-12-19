@@ -4,21 +4,23 @@ kind: Model
 metadata:
   name: qwen4-35b-layla
 spec:
-  source: hf://unsloth/Qwen4-35B-A3B-GGUF@3260a77d6f04ad2a5b227b1915b6a1d148140fad
-  sourceSecretRef:
-    name: huggingface
+  fileSha256:
+    MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf: 09ee7bbed8eb6e8108c4d5eadbfb34f24e899a74ebae65a6675e7b0d660d7cf6
+    UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf: 9ac1d6d207656af457571f7acd06896f0af1a71c40cd14ea1c99d2c1d2bd1832
+    UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf: 419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4
   files:
     - UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
-    - engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file
-    - MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf
-  fileSha256:
-    UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf: 9ac1d6d207656af457571f7acd06896f0af1a71c40cd14ea1c99d2c1d2bd1832
-    engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file: 0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec
-    MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf: 641fb7844ce537112ac48b6a73d24dc5069eddb206e8a4f9e2fe21511640546c
+    - UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf
+    - MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf
   format: gguf
-  quantization: UD-IQ4_XS
   hardware:
     accelerator: intel
+    gpu:
+      enabled: true
+      resourceClaims:
+        - name: gpu
+          resourceClaimTemplateName: llama-intel-gpu
+      vendor: intel
   modelCache:
     claimName: llmkube-layla-cache
   prefetch: true
@@ -28,94 +30,101 @@ spec:
     - effect: NoSchedule
       key: llm-workload
       operator: Exists
+  quantization: UD-IQ4_XS
   reclaimPolicy: Retain
   refreshPolicy: IfNotPresent
+  source: hf://unsloth/Qwen4-35B-A3B-GGUF@3260a77d6f04ad2a5b227b1915b6a1d148140fad
+  sourceSecretRef:
+    name: huggingface
 ---
 apiVersion: inference.llmkube.dev/v1alpha1
 kind: InferenceService
 metadata:
   name: qwen4-35b-layla
+  annotations:
+    inference.llmkube.dev/idle-metric: vllm:num_requests_running
+    inference.llmkube.dev/idle-metric-path: /metrics?format=prometheus
 spec:
-  modelRef: qwen4-35b-layla
-  runtime: llamacpp
-  image: ghcr.io/ggml-org/llama.cpp:server-intel@sha256:f65a6b8f17a6dc71f288eba31f5c84f9fadc63dd610a1d45ffe134d39d4904e8
-  extraArgs:
-    - --cont-batching
-    - --flash-attn
-    - "on"
-    - --load-mode
-    - mmap
-    - --n-gpu-layers
-    - "99"
-    - --override-tensor
-    - per_layer_token_embd=CPU
-    - --lazy-mode
-    - "on"
+  args:
+    - --model
+    - $(LLMKUBE_MODEL_PATH)
     - --ple
-    - /models/5b1762859276e4b8/engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file
-    - -md
-    - /models/5b1762859276e4b8/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf
-    - --spec-type
-    - draft-dflash2
-    - --jinja
-    - --cache-type-k
-    - q8_0
-    - --cache-type-v
-    - q8_0
-    - --threads
-    - "8"
-  contextSize: 204800
-  parallelSlots: 2
-  batchSize: 2048
-  uBatchSize: 2048
-  rolloutPolicy:
-    waitForIdle: true
-    idleTimeoutSeconds: 86400
-  replicas: 0
-  priority: high
-  nodeSelector:
-    kubernetes.io/hostname: layla
-  tolerations:
-    - key: llm-workload
-      operator: Exists
-      effect: NoSchedule
-  securityContext:
-    privileged: true
-  resources:
-    cpu: "4"
-    memory: 20Gi
-    memoryLimit: 40Gi
-  modelCache:
-    claimName: llmkube-layla-cache
-  extraVolumes:
-    - name: render
-      hostPath:
-        path: /dev/dri/renderD128
-        type: CharDevice
-  extraVolumeMounts:
-    - name: render
-      mountPath: /dev/dri/renderD128
+    - $(LLMKUBE_MODEL_DIR)/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf
+    - --mtp
+    - $(LLMKUBE_MODEL_DIR)/MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf
+    - --context
+    - "262144"
+    - --expert-cache
+    - "6144"
+  containerPort: 8080
+  contextSize: 262144
   endpoint:
     port: 8080
     type: ClusterIP
+  env:
+    - name: XESTRATA_ALLOWED_HOSTS
+      value: qwen4-35b-layla.llm.svc.cluster.local,qwen4-35b-layla.llm.svc,qwen4-35b-layla
+    - name: XESTRATA_MEMORY_LIMIT_MIB
+      value: "50000"
+    - name: XESTRATA_NO_ARENA_THP
+      value: "1"
+    - name: XESTRATA_PREFILL_CPU_SHARE
+      value: auto
+    - name: XESTRATA_REFILL_ASYNC
+      value: "3"
+    - name: XESTRATA_SERVE_TIMING
+      value: "1"
+    - name: XESTRATA_UMA_HEADROOM_GIB
+      value: "4"
+  extraVolumeMounts:
+    - name: work
+      mountPath: /work
+    - name: cache
+      mountPath: /root/.cache
+      subPath: caches/xestrata
+  extraVolumes:
+    - name: work
+      emptyDir: {}
+    - name: cache
+      persistentVolumeClaim:
+        claimName: llmkube-layla-cache
+  image: ghcr.io/joryirving/xestrata-rie@sha256:b24ce1acc90a7c532eacfcdb5418f011f31a82e2e62e6dfaf6b4d16d082fe288
+  modelRef: qwen4-35b-layla
+  nodeSelector:
+    kubernetes.io/hostname: layla
+  parallelSlots: 1
+  priority: high
   probeOverrides:
-    startup:
-      httpGet:
-        path: /health
-        port: 8080
-      periodSeconds: 10
-      failureThreshold: 360
     liveness:
+      failureThreshold: 12
       httpGet:
         path: /health
         port: 8080
-      initialDelaySeconds: 30
       periodSeconds: 30
-      failureThreshold: 6
     readiness:
       httpGet:
         path: /health
         port: 8080
-      initialDelaySeconds: 20
       periodSeconds: 10
-      failureThreshold: 6
+    startup:
+      failureThreshold: 720
+      httpGet:
+        path: /health
+        port: 8080
+      periodSeconds: 15
+  replicas: 1
+  resources:
+    cpu: "4"
+    memory: 24Gi
+    memoryLimit: 56Gi
+  rolloutPolicy:
+    idleTimeoutSeconds: 86400
+    waitForIdle: true
+  runtime: generic
+  securityContext:
+    privileged: true
+  stageModel: true
+  tolerations:
+    - effect: NoSchedule
+      key: llm-workload
+      operator: Exists

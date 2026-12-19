@@ -2,37 +2,131 @@
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMVirtualKey
 metadata:
-  name: pr-review
+  name: pr-review-misospace
 spec:
   proxyRef: litellm
-  keyAlias: Github Actions PR Reviewer
-  secretName: litellm-key-pr-review
+  keyAlias: Github Actions PR Reviewer Misospace
+  secretName: litellm-key-pr-review-misospace
   secretKey: api-key
   models:
-  - frontier-pool
+  - reasoning-pool
   - glm-5.3-flash
   - MiniMax-M3.1-Flash
-  - qwen3.8-flash-next
-  - qwen3.8-flash-next-chat
   - qwen4-35b
 ---
 apiVersion: external-secrets.io/v1alpha1
 kind: PushSecret
 metadata:
-  name: pr-review
+  name: pr-review-misospace
 spec:
   secretStoreRefs:
   - name: onepassword
     kind: ClusterSecretStore
   selector:
     secret:
-      name: litellm-key-pr-review
+      name: litellm-key-pr-review-misospace
   data:
   - match:
       secretKey: api-key
       remoteRef:
         remoteKey: litellm
-        property: LITELLM_PR_REVIEW_API_KEY
+        property: LITELLM_PR_REVIEW_MISOSPACE_API_KEY
+---
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMVirtualKey
+metadata:
+  name: pr-review-home-ops
+spec:
+  proxyRef: litellm
+  keyAlias: Github Actions PR Reviewer Home-ops
+  secretName: litellm-key-pr-review-home-ops
+  secretKey: api-key
+  models:
+  - glm-5.3-flash
+  - MiniMax-M3.1-Flash
+  - qwen4-35b
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: pr-review-home-ops
+spec:
+  secretStoreRefs:
+  - name: onepassword
+    kind: ClusterSecretStore
+  selector:
+    secret:
+      name: litellm-key-pr-review-home-ops
+  data:
+  - match:
+      secretKey: api-key
+      remoteRef:
+        remoteKey: litellm
+        property: LITELLM_PR_REVIEW_HOME_OPS_API_KEY
+---
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMVirtualKey
+metadata:
+  name: pr-review-containers
+spec:
+  proxyRef: litellm
+  keyAlias: Github Actions PR Reviewer Containers
+  secretName: litellm-key-pr-review-containers
+  secretKey: api-key
+  models:
+  - glm-5.3-flash
+  - MiniMax-M3.1-Flash
+  - qwen4-35b
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: pr-review-containers
+spec:
+  secretStoreRefs:
+  - name: onepassword
+    kind: ClusterSecretStore
+  selector:
+    secret:
+      name: litellm-key-pr-review-containers
+  data:
+  - match:
+      secretKey: api-key
+      remoteRef:
+        remoteKey: litellm
+        property: LITELLM_PR_REVIEW_CONTAINERS_API_KEY
+---
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMVirtualKey
+metadata:
+  name: pr-review-dotfiles
+spec:
+  proxyRef: litellm
+  keyAlias: Github Actions PR Reviewer Dotfiles
+  secretName: litellm-key-pr-review-dotfiles
+  secretKey: api-key
+  models:
+  - MiniMax-M3.1-Flash
+  - qwen3.8-flash-next-chat
+  - qwen4-35b
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: pr-review-dotfiles
+spec:
+  secretStoreRefs:
+  - name: onepassword
+    kind: ClusterSecretStore
+  selector:
+    secret:
+      name: litellm-key-pr-review-dotfiles
+  data:
+  - match:
+      secretKey: api-key
+      remoteRef:
+        remoteKey: litellm
+        property: LITELLM_PR_REVIEW_DOTFILES_API_KEY
 ---
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMVirtualKey
@@ -45,7 +139,7 @@ spec:
   secretKey: api-key
   models:
   - qwen3.8-flash-next
-  - qwen3.8-flash-next-chat
+  - qwen4-35b
 ---
 apiVersion: external-secrets.io/v1alpha1
 kind: PushSecret
