@@ -203,10 +203,6 @@ spec:
                   storage: ${PVC_CAPACITY}Gi
     prometheus-node-exporter:
       fullnameOverride: node-exporter
-      # The default vmstat field regex reports 7 metrics, none of which show huge-page
-      # collapse or migration work, and the buddyinfo collector (the free-block histogram)
-      # is off: a node-wide memory-path degradation ran for 18 h here with no series that
-      # recorded it. These two flags are what makes the next one visible at the time.
       extraArgs:
         - "--collector.buddyinfo"
         - "--collector.vmstat.fields=^(oom_kill|pgpg|pswp|pg.*fault|thp_.*|compact_.*|pgmigrate.*|pgscan_.*|pgsteal_.*|nr_free_pages|nr_free_cma).*"
