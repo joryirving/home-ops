@@ -147,6 +147,22 @@
         - "{{ doco_cd_config_dir }}/api_secret"
         - "{{ doco_cd_config_dir }}/webhook_secret"
 
+    - name: Migrate doco-cd management API key
+      ansible.builtin.shell: |
+        set -euo pipefail
+        umask 077
+        key=$(<api_secret)
+        [[ "$key" =~ ^[A-Za-z0-9+/=]+$ ]]
+        key_file=$(mktemp .api_keys.XXXXXX)
+        trap 'rm -f "$key_file"' EXIT
+        printf -- '- key: "%s"\n  role: full\n' "$key" > "$key_file"
+        mv "$key_file" api_keys.yaml
+      args:
+        chdir: "{{ doco_cd_config_dir }}"
+        creates: "{{ doco_cd_config_dir }}/api_keys.yaml"
+        executable: /bin/bash
+      no_log: true
+
     - name: Remove previous one-shot compose file
       ansible.builtin.file:
         path: /opt/towonel/docker-compose.yaml
