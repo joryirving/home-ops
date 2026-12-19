@@ -45,14 +45,17 @@ spec:
               - /bin/bash
               - -c
               - |
+                set -euo pipefail
+                # EOS must advertise the towonel edge, not the pod IP
+                EDGE_IP="$(getent ahostsv4 towonel.jory.dev | awk '{print $1; exit}')"
+                if [ -z "$EDGE_IP" ]; then
+                  echo "cannot resolve towonel.jory.dev" >&2
+                  exit 1
+                fi
+                export EOS_OVERRIDE_HOST_IP="$EDGE_IP"
                 steamcmd +force_install_dir /voyagers_server +login anonymous +app_update 3937860 validate +quit
                 exec xvfb-run -a wine /voyagers_server/BoatGame/Binaries/Win64/BoatGameServer-Win64-Shipping.exe -log -port=7777
             env:
-              EOS_OVERRIDE_HOST_IP:
-                valueFrom:
-                  secretKeyRef:
-                    name: "{{ .Release.Name }}-secret"
-                    key: EOS_OVERRIDE_HOST_IP
               HOME: /voyagers_server
               TZ: America/Edmonton
               WINEDEBUG: -all
