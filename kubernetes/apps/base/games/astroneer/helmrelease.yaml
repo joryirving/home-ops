@@ -1,0 +1,99 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: astroneer
+spec:
+  chart:
+    kind: OCIRepository
+    spec:
+      ref:
+        tag: 5.4.0
+      url: oci://ghcr.io/bjw-s-labs/helm/app-template
+  interval: 1h
+  dependsOn: []
+  values:
+    defaultPodOptions:
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+    controllers:
+      astroneer:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        initContainers:
+          init:
+            image:
+              repository: docker.io/library/alpine
+              tag: 3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+            command:
+              - sh
+              - -c
+              - |
+                set -euo pipefail
+                mkdir -p /data/astroneer /data/steamcmd /data/backup
+        containers:
+          app:
+            image:
+              repository: barumel/docker-astroneer-server
+              tag: 3.0.0@sha256:d9b3e93a53e58c88e2c8bd8f193a5945455cac9334e335b9af130349989dc0ba
+            env:
+              ASTRO_SERVER_AUTO_SAVE_INTERVAL: "300"
+              ASTRO_SERVER_DOMAIN_NAME: towonel.jory.dev
+              ASTRO_SERVER_NAME: Tako Orbit
+              ASTRO_SERVER_PORT: "8777"
+              TZ: America/Edmonton
+            envFrom:
+              - secretRef:
+                  name: "{{ .Release.Name }}-secret"
+            probes:
+              liveness:
+                enabled: false
+              readiness:
+                enabled: false
+              startup:
+                enabled: false
+            resources:
+              requests:
+                cpu: 1
+                memory: 2Gi
+              limits:
+                memory: 8Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+    persistence:
+      data:
+        existingClaim: "{{ .Release.Name }}"
+        advancedMounts:
+          astroneer:
+            app:
+              - path: /astroneer
+                subPath: astroneer
+              - path: /steamcmd
+                subPath: steamcmd
+              - path: /backup
+                subPath: backup
+            init:
+              - path: /data
+    service:
+      app:
+        type: LoadBalancer
+        annotations:
+          lbipam.cilium.io/ips: 10.69.10.44
+          external-dns.kubernetes.io/hostname: astroneer.jory.dev
+          towonel.io/game.public-port: "8777"
+          towonel.io/game.udp: "true"
+          towonel.io/tunnel: enable
+          towonel.io/tunnel-ref: network/towonel-main
+        ports:
+          game:
+            enabled: true
+            port: 8777
+            protocol: UDP
