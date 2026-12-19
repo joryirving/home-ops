@@ -341,7 +341,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(llamacpp:prompt_tokens_total{service=\"qwen4-35b-layla\"}[15m])) / (sum(increase(llamacpp:prompt_seconds_total{service=\"qwen4-35b-layla\"}[15m])) > 0)",
+          "expr": "sum(increase(vllm:prompt_tokens_total{model=\"qwen4-35b-layla\"}[15m])) / (sum(increase(strata:totals_prompt_seconds_total{model=\"qwen4-35b-layla\"}[15m])) > 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -404,7 +404,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(llamacpp:tokens_predicted_total{service=\"qwen4-35b-layla\"}[15m])) / (sum(increase(llamacpp:tokens_predicted_seconds_total{service=\"qwen4-35b-layla\"}[15m])) > 0)",
+          "expr": "sum(increase(vllm:generation_tokens_total{model=\"qwen4-35b-layla\"}[15m])) / (sum(increase(strata:totals_decode_seconds_total{model=\"qwen4-35b-layla\"}[15m])) > 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -719,7 +719,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max_over_time((sum(rate(llamacpp:prompt_tokens_total{service=\"qwen4-35b-layla\"}[1m])))[${__range}:1m])",
+          "expr": "max_over_time((sum(rate(vllm:prompt_tokens_total{model=\"qwen4-35b-layla\"}[1m])))[${__range}:1m])",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -782,7 +782,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max_over_time((sum(rate(llamacpp:tokens_predicted_total{service=\"qwen4-35b-layla\"}[1m])))[${__range}:1m])",
+          "expr": "max_over_time((sum(rate(vllm:generation_tokens_total{model=\"qwen4-35b-layla\"}[1m])))[${__range}:1m])",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -1012,7 +1012,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(llamacpp:requests_processing{service=\"qwen4-35b-layla\"})",
+          "expr": "sum(vllm:num_requests_running{model=\"qwen4-35b-layla\"})",
           "instant": true,
           "range": false,
           "refId": "A",
@@ -1282,7 +1282,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(llamacpp:requests_deferred{service=\"qwen4-35b-layla\"})",
+          "expr": "sum(vllm:num_requests_waiting{model=\"qwen4-35b-layla\"})",
           "instant": true,
           "range": false,
           "refId": "A",
@@ -1355,7 +1355,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"}) / clamp_min(sum(llamacpp:requests_processing{model=~\"qwen3-8-flash-next-gufo|qwen4-35b-layla\"} or strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"}), 1)",
+          "expr": "100 * sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"}) / clamp_min(sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"} or vllm:num_requests_running{model=\"qwen4-35b-layla\"} or strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"}), 1)",
           "instant": true,
           "range": false,
           "refId": "A",
@@ -1484,7 +1484,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(llamacpp:requests_processing{service=\"qwen4-35b-layla\"})",
+          "expr": "sum(vllm:num_requests_running{model=\"qwen4-35b-layla\"})",
           "instant": false,
           "range": true,
           "refId": "C",
@@ -1675,7 +1675,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "clamp_min(sum(litellm_in_flight_requests) - sum(llamacpp:requests_processing{model=~\"qwen3-8-flash-next-gufo|qwen4-35b-layla\"} or strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"}), 0)",
+          "expr": "clamp_min(sum(litellm_in_flight_requests) - sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"} or vllm:num_requests_running{model=\"qwen4-35b-layla\"} or strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"}), 0)",
           "instant": false,
           "range": true,
           "refId": "B",
@@ -1686,7 +1686,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(llamacpp:requests_deferred{service=\"qwen4-35b-layla\"})",
+          "expr": "sum(vllm:num_requests_waiting{model=\"qwen4-35b-layla\"})",
           "instant": false,
           "range": true,
           "refId": "C",
@@ -1787,7 +1787,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(llamacpp:requests_processing{model=~\"qwen3-8-flash-next-gufo|qwen4-35b-layla\"} or strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"})",
+          "expr": "sum(llamacpp:requests_processing{model=\"qwen3-8-flash-next-gufo\"} or vllm:num_requests_running{model=\"qwen4-35b-layla\"} or strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"})",
           "instant": false,
           "range": true,
           "refId": "B",
@@ -1915,7 +1915,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(llamacpp:tokens_predicted_total{service=\"qwen4-35b-layla\"}[15m])) / (sum(increase(llamacpp:tokens_predicted_seconds_total{service=\"qwen4-35b-layla\"}[15m])) > 0)",
+          "expr": "sum(increase(vllm:generation_tokens_total{model=\"qwen4-35b-layla\"}[15m])) / (sum(increase(strata:totals_decode_seconds_total{model=\"qwen4-35b-layla\"}[15m])) > 0)",
           "instant": false,
           "range": true,
           "refId": "C",
@@ -2030,7 +2030,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(llamacpp:prompt_tokens_total{service=\"qwen4-35b-layla\"}[15m])) / (sum(increase(llamacpp:prompt_seconds_total{service=\"qwen4-35b-layla\"}[15m])) > 0)",
+          "expr": "sum(increase(vllm:prompt_tokens_total{model=\"qwen4-35b-layla\"}[15m])) / (sum(increase(strata:totals_prompt_seconds_total{model=\"qwen4-35b-layla\"}[15m])) > 0)",
           "instant": false,
           "range": true,
           "refId": "C",
@@ -2447,7 +2447,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * sum(rate(llamacpp:prompt_tokens_cached_total{service=\"qwen4-35b-layla\"}[$__rate_interval])) / ((sum(rate(llamacpp:prompt_tokens_cached_total{service=\"qwen4-35b-layla\"}[$__rate_interval])) + sum(rate(llamacpp:prompt_tokens_total{service=\"qwen4-35b-layla\"}[$__rate_interval]))) > 0)",
+          "expr": "100 * sum(rate(vllm:prefix_cache_hits_total{model=\"qwen4-35b-layla\"}[$__rate_interval])) / (sum(rate(vllm:prefix_cache_queries_total{model=\"qwen4-35b-layla\"}[$__rate_interval])) > 0)",
           "instant": false,
           "range": true,
           "refId": "C",
@@ -2621,7 +2621,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(llamacpp:prompt_tokens_cached_total{service=\"qwen4-35b-layla\"}[$__rate_interval]))",
+          "expr": "sum(rate(vllm:prefix_cache_hits_total{model=\"qwen4-35b-layla\"}[$__rate_interval]))",
           "instant": false,
           "range": true,
           "refId": "B",
@@ -2734,7 +2734,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(llamacpp:prompt_tokens_total{service=\"qwen4-35b-layla\"}[24h]))",
+          "expr": "sum(increase(vllm:prompt_tokens_total{model=\"qwen4-35b-layla\"}[24h]))",
           "instant": true,
           "range": false,
           "refId": "G",
@@ -2745,7 +2745,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(llamacpp:prompt_tokens_cached_total{service=\"qwen4-35b-layla\"}[24h]))",
+          "expr": "sum(increase(vllm:prefix_cache_hits_total{model=\"qwen4-35b-layla\"}[24h]))",
           "instant": true,
           "range": false,
           "refId": "H",
@@ -2756,7 +2756,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(llamacpp:tokens_predicted_total{service=\"qwen4-35b-layla\"}[24h]))",
+          "expr": "sum(increase(vllm:generation_tokens_total{model=\"qwen4-35b-layla\"}[24h]))",
           "instant": true,
           "range": false,
           "refId": "I",
