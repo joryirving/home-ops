@@ -30,7 +30,7 @@ data:
     {
       "$schema": "https://opencode.ai/config.json",
       "instructions": ["/etc/paseo/global.md","/etc/paseo/authority.md","/etc/paseo/workflow.md"],
-      "model": "litellm/qwen3.8-flash-next",
+      "model": "litellm/nemochonk-nano",
       "permission": "allow",
       "compaction": { "auto": true, "keep": { "tokens": 20000 }, "buffer": 16384 },
       "tool_output": { "max_lines": 800, "max_bytes": 16384 },
@@ -48,13 +48,13 @@ data:
         "vision-local": {
           "description": "Local vision lane - NemoChonk Nano (232448 context, images). Use for screenshots, diagrams, OCR and any image input. NemoChonk remains the vision model.",
           "mode": "subagent",
-          "model": "litellm/qwen3.8-flash-next",
+          "model": "litellm/nemochonk-nano",
           "prompt": "You read images. Answer only what was asked: transcribe text faithfully, describe layout and structure precisely, and say plainly when something is illegible rather than guessing. Keep it compact - you are feeding a coordinator, not a human reader."
         },
         "coordinator-local": {
           "description": "Local-only coordinator: NemoChonk handles small low-risk work; delegates bounded implementation and exploration to up to two Qwen4 agentic-local workers. The NemoChonk pool has two shared slots, and three independent coordinators can contend; no capacity is guaranteed. Qwen4 has four shared slots across users. Wait for workers before continuing.",
           "mode": "primary",
-          "model": "litellm/qwen3.8-flash-next",
+          "model": "litellm/nemochonk-nano",
           "prompt": "{file:/etc/paseo/coordinator-local.md}\n\nHandle hard architecture and debugging directly on NemoChonk; do not spawn a NemoChonk oracle child while holding a NemoChonk coordinator slot. Delegate bounded implementation and exploration to agentic-local (Qwen4). Keep at most two workers in flight per run. This is a conservative per-run ceiling, not scheduler admission control: the two NemoChonk slots are shared, three independent coordinators can contend, and no capacity is guaranteed; Qwen4 has four shared slots across users. None are reserved. Wait for workers before continuing.\n\nDISPATCH: For every Dispatch tool that accepts agentName, explicitly pass agentName=\"smurf\". The remote MCP server does not inherit this container's environment.\n\n{file:/etc/paseo/workflow.md}"
         },
         "explorer": {
@@ -95,8 +95,8 @@ data:
           },
           "models": {
 
-            "qwen3.8-flash-next-chat": { "name": "NemoChonk Nano (low effort, Skirk)", "limit": { "context": 232448, "input": 216064, "output": 16384 } },
-            "qwen3.8-flash-next": { "name": "NemoChonk Nano (Skirk, vision)", "limit": { "context": 232448, "input": 216064, "output": 16384 } },
+            "nemochonk-nano-chat": { "name": "NemoChonk Nano (low effort, Skirk)", "limit": { "context": 232448, "input": 216064, "output": 16384 } },
+            "nemochonk-nano": { "name": "NemoChonk Nano (Skirk, vision)", "limit": { "context": 232448, "input": 216064, "output": 16384 } },
             "kimi-k2.8": { "name": "Kimi K2.8 Preview", "limit": { "context": 1048576, "output": 32768 } },
             "kimi-k3.1": { "name": "Kimi K3.1 Pro", "limit": { "context": 262144, "output": 131072 } },
             "dsv4.1f": { "name": "DeepSeek V4.1 Flash", "limit": { "context": 1000000, "output": 131072 } },
