@@ -62,13 +62,9 @@ spec:
     - /bin/sh
     - -ec
     - |
-      data_dir=/data/strata-muse-glimmer-1-5
-      draft=dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf
+      data_dir=/data/strata-muse-glimmer-1-5-no-draft
       model_path=/data/f15384248b819679/Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf
       test -r "$model_path"
-      test -r "/data/8c3259d585e8a2a2/$draft"
-      mkdir -p "$data_dir/models/glimmer"
-      ln -sfn "/data/8c3259d585e8a2a2/$draft" "$data_dir/models/glimmer/$draft"
       strata launch --family glimmer --model ud-q4_k_xl --model-path "$model_path" \
         --data-dir "$data_dir" --context 16384 --kv q8_0 --vision cpu --parallel 1 \
         --drafting off --tune skip --access lan --port 8080 --yes --no-tui --no-api-key \
