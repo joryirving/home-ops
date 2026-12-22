@@ -45,7 +45,6 @@ data:
             "minimax/MiniMax-M4": { alias: "minimax", params: { cacheRetention: "short" } },
             "minimax/MiniMax-M3.1-Flash": { alias: "minimax-flash", params: { cacheRetention: "short" } },
             "litellm/nemochonk-nano": { alias: "nemochonk", params: { cache_prompt: true, extra_body: { return_progress: true } } },
-            "litellm/nemochonk-nano-chat": { alias: "nemochonk-chat", params: { cache_prompt: true, extra_body: { return_progress: true } } },
             "litellm/qwen4-35b": { alias: "qwen4", params: { cache_prompt: true, extra_body: { return_progress: true } } },
             "litellm/dsv4.1f": { alias: "dsv4.1f", params: { cache_prompt: true } },
             "litellm/glm-5.3-flash": { alias: "glm-flash", params: { cache_prompt: true } },
@@ -66,7 +65,6 @@ data:
               "minimax/MiniMax-M3.1-Flash",
               "minimax/MiniMax-M4",
               "litellm/nemochonk-nano",
-              "litellm/nemochonk-nano-chat",
               "litellm/qwen4-35b",
               "litellm/qwen4-35b-slow",
               "litellm/dsv4.1f",
@@ -237,7 +235,6 @@ data:
               { id: "kimi-k2.8", name: "Kimi K2.8 Preview", reasoning: true, input: ["text", "image"], cost: { input: 0.95, output: 4, cacheRead: 0.19, cacheWrite: 0.95 }, contextWindow: 1048576, maxTokens: 32768, compat: { supportsUsageInStreaming: true } },
               { id: "kimi-k3.1", name: "Kimi K3.1 Pro", reasoning: true, input: ["text", "image"], cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3 }, contextWindow: 262144, maxTokens: 131072, compat: { supportsUsageInStreaming: true } },
               { id: "nemochonk-nano", name: "NemoChonk Nano UD-Q4_K_XL", reasoning: true, input: ["text", "image"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 242688, maxTokens: 16384, compat: { supportsUsageInStreaming: true } },
-              { id: "nemochonk-nano-chat", name: "NemoChonk Nano (low effort)", reasoning: true, input: ["text", "image"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 242688, maxTokens: 16384, compat: { supportsUsageInStreaming: true } },
               { id: "qwen4-35b", name: "Qwen4 35B UD-IQ4_XS", reasoning: true, input: ["text", "image"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 376832, maxTokens: 16384, compat: { supportsUsageInStreaming: true } },
               { id: "qwen4-35b-slow", name: "Qwen4 35B Layla (batch)", reasoning: true, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 262144, maxTokens: 16384, compat: { supportsUsageInStreaming: true } },
               { id: "dsv4.1f", name: "DeepSeek V4.1 Flash", reasoning: true, input: ["text", "image"], cost: { input: 0.32664, output: 1.30656, cacheRead: 0.032664, cacheWrite: 0 }, contextWindow: 1000000, maxTokens: 131072, compat: { supportsUsageInStreaming: true } },
@@ -402,19 +399,14 @@ data:
             hooks: {
               allowConversationAccess: true,
             },
-            llm: { allowModelOverride: true, allowedModels: [ "litellm/nemochonk-nano-chat", "litellm/qwen4-35b", "litellm/qwen4-35b-slow" ], },
-            subagent: { allowModelOverride: true, allowedModels: [ "litellm/nemochonk-nano-chat", "litellm/qwen4-35b", "litellm/qwen4-35b-slow" ], },
+            llm: { allowModelOverride: true, allowedModels: [ "litellm/nemochonk-nano", "litellm/qwen4-35b", "litellm/qwen4-35b-slow" ], },
+            subagent: { allowModelOverride: true, allowedModels: [ "litellm/nemochonk-nano", "litellm/qwen4-35b", "litellm/qwen4-35b-slow" ], },
             config: {
               contextThreshold: 0.75,
               contextThresholdOverrides: [
                 {
                   name: "nemochonk-nano-family-safe",
                   match: { model: "litellm/nemochonk-nano" },
-                  contextThreshold: 0.50,
-                },
-                {
-                  name: "nemochonk-nano-chat-family-safe",
-                  match: { model: "litellm/nemochonk-nano-chat" },
                   contextThreshold: 0.50,
                 },
                 {
