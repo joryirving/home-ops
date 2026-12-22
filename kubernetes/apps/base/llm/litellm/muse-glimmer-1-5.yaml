@@ -11,6 +11,13 @@ spec:
     - Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf
     - mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf
   format: gguf
+  hardware:
+    accelerator: cuda
+    gpu:
+      count: 1
+      enabled: true
+      layers: 99
+      vendor: nvidia
   mmproj: mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf
   modelCache:
     claimName: llmkube-ganyu-cache
@@ -25,3 +32,39 @@ spec:
   reclaimPolicy: Retain
   refreshPolicy: IfNotPresent
   source: hf://unsloth/Muse-Glimmer-1.5-30B-GGUF@3fd47b689ebdc2e160b537717cae869a85e1811a
+---
+apiVersion: inference.llmkube.dev/v1alpha1
+kind: InferenceService
+metadata:
+  name: muse-glimmer-1-5
+spec:
+  batchSize: 1024
+  cacheTypeK: q8_0
+  cacheTypeV: q8_0
+  contextSize: 16384
+  endpoint:
+    port: 8080
+    type: ClusterIP
+  flashAttention: true
+  image: ghcr.io/ggml-org/llama.cpp:server-cuda@sha256:8ea427ae20c168110d9c6cbbcb0bc9f0d4578ca9223d402906aa1910103e69e5
+  jinja: true
+  modelCache:
+    claimName: llmkube-ganyu-cache
+  modelRef: muse-glimmer-1-5
+  nodeSelector:
+    kubernetes.io/hostname: ganyu
+    topology.kubernetes.io: egpu
+  parallelSlots: 1
+  priority: high
+  replicas: 1
+  resources:
+    cpu: "4"
+    memory: 12Gi
+    memoryLimit: 32Gi
+  runtime: llamacpp
+  runtimeClassName: nvidia
+  tolerations:
+    - effect: NoSchedule
+      key: llm-workload
+      operator: Exists
+  uBatchSize: 512
