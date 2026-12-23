@@ -1,9 +1,18 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/siderolabs/talos/refs/heads/release-1.14/website/content/v1.14/schemas/config.schema.json
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/siderolabs/talos/v1.15.0/website/content/v1.15/schemas/config.schema.json
 apiVersion: v1alpha1
 kind: UnattendedInstallConfig
 provisioning:
   diskSelector:
     match: disk.serial == "2541EAD060A6" # Crucial E100 1TB
+---
+apiVersion: v1alpha1
+kind: CPUScalingConfig
+energyPerformancePreference: performance
+governor: performance
+name: performance
+selector:
+  match: "true"
 ---
 apiVersion: v1alpha1
 kind: KubeNodeConfig
@@ -13,6 +22,7 @@ labels:
 ---
 apiVersion: v1alpha1
 kind: KubeletConfig
+image: ghcr.io/siderolabs/kubelet:v1.37.0
 extraArgs:
   max-pods: "50"
 config:

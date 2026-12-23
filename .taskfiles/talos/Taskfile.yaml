@@ -3,6 +3,10 @@
 version: "3"
 
 vars:
+  DECODE_PEM: >-
+    with(select(has("issuingCA")); .issuingCA[] |= @base64d) |
+    with(select(has("acceptedCAs")); .acceptedCAs[] |= @base64d) |
+    with(select(.issuer | has("privateKey")); .issuer.privateKey |= @base64d)
   TALOS_MACHINE_FILE: "{{.TALOS_DIR}}/machineconfig.yaml.j2"
 
 tasks:
@@ -16,7 +20,7 @@ tasks:
       #     NODE: '{{.NODE}}'
       #     SCHEMATIC: '{{.SCHEMATIC}}'
       - |-
-        minijinja-cli {{.TALOS_DIR}}/machineconfig.yaml.j2 | op inject \
+        minijinja-cli {{.TALOS_DIR}}/machineconfig.yaml.j2 | op inject | yq '{{.DECODE_PEM}}' \
           | talosctl --nodes {{.ADDRESS}} apply-config \
             --mode {{.MODE}} \
             {{if .TYPE_PATCH}}--config-patch @{{.TYPE_PATCH}}{{end}} \
@@ -149,7 +153,7 @@ tasks:
       fi
 
       env CLUSTER={{.CLUSTER}} MACHINE_TYPE=controlplane SCHEMATIC="" minijinja-cli {{.TALOS_DIR}}/machineconfig.yaml.j2 \
-        | op inject > "$tmp_dir/controlplane.yaml"
+        | op inject | yq '{{.DECODE_PEM}}' > "$tmp_dir/controlplane.yaml"
       talosctl gen secrets \
         --from-controlplane-config "$tmp_dir/controlplane.yaml" \
         --output-file "$tmp_dir/secrets.yaml" \
@@ -182,7 +186,7 @@ tasks:
       - op account get
       - test -f {{.TALOS_DIR}}/machineconfig.yaml.j2
       - test -f {{.TALOS_DIR}}/talosconfig
-      - which jq minijinja-cli op talosctl
+      - which jq minijinja-cli op talosctl yq
 
   upgrade-node:
     desc: Upgrade Talos on a single node [CLUSTER=main] [NODE=required] [IMAGE=node installer] [FORCE_UPGRADE=false]
@@ -424,7 +428,7 @@ tasks:
       def repl(m):
           return os.environ[m.group(1)]
       sys.stdout.write(re.sub(r"op://Kubernetes/talos-[^/\s]+/([A-Z0-9_]+)", repl, text))
-      ' > "$base_cfg"
+      ' | yq '{{.DECODE_PEM}}' > "$base_cfg"
 
           patch_args=()
           if [ -f "$type_patch" ]; then

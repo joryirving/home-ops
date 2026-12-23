@@ -1,5 +1,5 @@
 ---
-# yaml-language-server: $schema=https://raw.githubusercontent.com/siderolabs/talos/refs/heads/release-1.14/website/content/v1.14/schemas/config.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/siderolabs/talos/v1.15.0/website/content/v1.15/schemas/config.schema.json
 version: v1alpha1
 machine:
   ca:
@@ -12,29 +12,47 @@ machine:
   token: op://Kubernetes/talos-{{ ENV.CLUSTER }}/MACHINE_TOKEN
   type: {{ ENV.MACHINE_TYPE }}
 cluster:
-  ca:
-    crt: op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_CA_CRT
-    {% if ENV.MACHINE_TYPE == 'controlplane' %}
-    key: op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_CA_KEY
-    {% endif %}
-  clusterName: utility
-  controlPlane:
-    endpoint: https://k8s.utility.internal:6443
   token: op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_TOKEN
-  {% if ENV.MACHINE_TYPE == 'controlplane' %}
-  aggregatorCA:
-    crt: op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_AGGREGATORCA_CRT
-    key: op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_AGGREGATORCA_KEY
-  etcd:
-    advertisedSubnets: ["10.69.1.0/24"]
-    ca:
-      crt: op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_ETCD_CA_CRT
-      key: op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_ETCD_CA_KEY
-    extraArgs:
-      listen-metrics-urls: http://0.0.0.0:2381
-  serviceAccount:
-    key: op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_SERVICEACCOUNT_KEY
-  {% endif %}
+---
+apiVersion: v1alpha1
+kind: KubeClusterConfig
+clusterName: utility
+endpoint: https://k8s.utility.internal:6443
+---
+apiVersion: v1alpha1
+kind: KubeAPIServerCAConfig
+{% if ENV.MACHINE_TYPE == 'controlplane' %}
+issuingCA:
+  cert: op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_CA_CRT
+  key: op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_CA_KEY
+---
+apiVersion: v1alpha1
+kind: KubeAggregatorCAConfig
+issuingCA:
+  cert: op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_AGGREGATORCA_CRT
+  key: op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_AGGREGATORCA_KEY
+---
+apiVersion: v1alpha1
+kind: KubeServiceAccountConfig
+issuer:
+  issuerURL: https://k8s.utility.internal:6443
+  privateKey: op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_SERVICEACCOUNT_KEY
+---
+apiVersion: v1alpha1
+kind: EtcdCAConfig
+issuingCA:
+  cert: op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_ETCD_CA_CRT
+  key: op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_ETCD_CA_KEY
+---
+apiVersion: v1alpha1
+kind: EtcdMemberConfig
+advertisedSubnets: ["10.69.1.0/24"]
+extraArgs:
+  listen-metrics-urls: http://0.0.0.0:2381
+{% else %}
+acceptedCAs:
+  - op://Kubernetes/talos-{{ ENV.CLUSTER }}/CLUSTER_CA_CRT
+{% endif %}
 ---
 apiVersion: v1alpha1
 kind: SecurityProfileConfig
@@ -86,10 +104,12 @@ kind: KernelModuleConfig
 name: nbd
 ---
 apiVersion: v1alpha1
-kind: SysfsConfig
-params:
-  devices.system.cpu.cpufreq.policy0.scaling_governor: powersave
-  devices.system.cpu.cpufreq.policy0.energy_performance_preference: balance_power
+kind: CPUScalingConfig
+energyPerformancePreference: balance_power
+governor: powersave
+name: low-power
+selector:
+  match: 0u in cpu.related_cp_us
 ---
 apiVersion: v1alpha1
 kind: SysctlConfig
@@ -156,12 +176,14 @@ labels:
 ---
 apiVersion: v1alpha1
 kind: KubeletConfig
-image: ghcr.io/siderolabs/kubelet:v1.37.0
+image: ghcr.io/siderolabs/kubelet:v1.37.2
 defaultRuntimeSeccompProfileEnabled: true
 extraArgs:
   max-pods: "200"
 config:
   serializeImagePulls: false
+  imageGCHighThresholdPercent: 85
+  imageGCLowThresholdPercent: 80
   imageMaximumGCAge: 24h
   allowedUnsafeSysctls:
     - net.ipv6.conf.net1.accept_ra_rt_info_max_plen
@@ -184,7 +206,7 @@ allowedKubernetesNamespaces: ["actions-runner-system", "kube-tools"]
 ---
 apiVersion: v1alpha1
 kind: KubeAPIServerConfig
-image: registry.k8s.io/kube-apiserver:v1.37.0
+image: registry.k8s.io/kube-apiserver:v1.37.2
 certExtraSANs: ["k8s.utility.internal", "127.0.0.1"]
 extraArgs:
   enable-aggregator-routing: "true"
@@ -213,13 +235,13 @@ type: RBAC
 ---
 apiVersion: v1alpha1
 kind: KubeControllerManagerConfig
-image: registry.k8s.io/kube-controller-manager:v1.37.0
+image: registry.k8s.io/kube-controller-manager:v1.37.2
 extraArgs:
   bind-address: 0.0.0.0
 ---
 apiVersion: v1alpha1
 kind: KubeSchedulerConfig
-image: registry.k8s.io/kube-scheduler:v1.37.0
+image: registry.k8s.io/kube-scheduler:v1.37.2
 extraArgs:
   bind-address: 0.0.0.0
 config:
@@ -241,7 +263,7 @@ config:
 apiVersion: v1alpha1
 kind: KubeProxyConfig
 enabled: false
-image: registry.k8s.io/kube-proxy:v1.37.0
+image: registry.k8s.io/kube-proxy:v1.37.2
 ---
 apiVersion: v1alpha1
 kind: KubeCoreDNSConfig
