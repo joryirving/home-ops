@@ -33,6 +33,12 @@ content: |
     cdi_spec_dirs = ["/var/run/cdi"]
 ---
 apiVersion: v1alpha1
+kind: SysfsConfig
+params:
+  devices.system.cpu.cpufreq.policy0.energy_performance_preference: balance_power
+  devices.system.cpu.cpufreq.policy0.scaling_governor: powersave
+---
+apiVersion: v1alpha1
 kind: SysctlConfig
 params:
   kernel.kexec_load_disabled: "1"
@@ -44,6 +50,7 @@ labels:
 ---
 apiVersion: v1alpha1
 kind: KubeletConfig
+image: ghcr.io/siderolabs/kubelet:v1.37.0
 extraArgs:
   max-pods: "50"
 config:
