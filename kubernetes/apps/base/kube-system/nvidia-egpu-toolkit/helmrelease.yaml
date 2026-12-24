@@ -1,0 +1,74 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: nvidia-egpu-toolkit
+spec:
+  chart:
+    kind: OCIRepository
+    spec:
+      ref:
+        tag: 5.4.0
+      url: oci://ghcr.io/bjw-s-labs/helm/app-template
+  interval: 1h
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      nodeSelector:
+        topology.kubernetes.io: egpu
+      priorityClassName: system-node-critical
+    controllers:
+      toolkit:
+        type: daemonset
+        containers:
+          app:
+            image:
+              repository: nvcr.io/nvidia/k8s/container-toolkit
+              tag: v1.20.3@sha256:468eab5c31e3ba0b3dbc16f194dd76da99289e1586b4e78a0fbad27ee52bfb5e
+            env:
+              CDI_ENABLED: "true"
+              CREATE_DEVICE_NODES: none
+              DEV_ROOT_CTR_PATH: /host
+              DRIVER_ROOT_CTR_PATH: /host
+              ENABLE_NRI_PLUGIN: "true"
+              NO_RUNTIME_CONFIG: "true"
+              NVIDIA_DEV_ROOT: /
+              NVIDIA_DRIVER_ROOT: /
+              NRI_MANAGEMENT_CDI_DEVICE_NAMESPACES: observability
+              NRI_NAMESPACE:
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.namespace
+              NRI_SOCKET: /run/nri/nri.sock
+              TOOLKIT_INSTALL_DIR: /var/lib/nvidia
+            securityContext:
+              privileged: true
+              runAsNonRoot: false
+              runAsUser: 0
+    persistence:
+      cdi:
+        type: hostPath
+        hostPath: /run/cdi
+        hostPathType: DirectoryOrCreate
+        globalMounts:
+          - path: /var/run/cdi
+      host:
+        type: hostPath
+        hostPath: /
+        hostPathType: Directory
+        globalMounts:
+          - path: /host
+            readOnly: true
+      install:
+        type: hostPath
+        hostPath: /var/lib/nvidia
+        hostPathType: DirectoryOrCreate
+        globalMounts:
+          - path: /var/lib/nvidia
+      nri:
+        type: hostPath
+        hostPath: /run/nri
+        hostPathType: Directory
+        globalMounts:
+          - path: /run/nri

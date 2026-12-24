@@ -14,7 +14,8 @@ spec:
   interval: 1h
   values:
     defaultPodOptions:
-      runtimeClassName: nvidia
+      annotations:
+        nvidia.cdi.k8s.io/container.app: management.nvidia.com/gpu=all
       nodeSelector:
         topology.kubernetes.io: egpu
       tolerations:
@@ -30,8 +31,6 @@ spec:
               repository: docker.io/library/debian
               tag: 13-slim
             env:
-              NVIDIA_VISIBLE_DEVICES: all
-              NVIDIA_DRIVER_CAPABILITIES: utility
               POWER_LIMIT_WATTS: "350"
             command:
               - /bin/bash
