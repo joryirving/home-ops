@@ -35,10 +35,10 @@
     },
     {
       customType: "regex",
-      description: "Talos machineconfig images",
-      managerFilePatterns: ["/talos/.+\\.yaml\\.j2$/"], // only Talos files
+      description: "Kubernetes component images in Talos machine configs",
+      managerFilePatterns: ["/^talos/[^/]+/machineconfig\\.yaml\\.j2$/"],
       matchStrings: [
-        "# renovate: datasource=docker depName=(?<depName>\\S+)\\nimage:\\s*(?<currentValue>.+)",
+        "(?:^|\\r?\\n)image:[ \\t]+(?<depName>ghcr\\.io/siderolabs/kubelet|registry\\.k8s\\.io/kube-(?:apiserver|controller-manager|scheduler|proxy)):(?<currentValue>[\\w.-]+)",
       ],
       datasourceTemplate: "docker",
     },
