@@ -20,19 +20,6 @@ Primary configuration paths:
 
 Inspect secret references and access metadata, never secret values.
 
-## Review each release
-
-Before a Courier or Dispatch upgrade, compare the old and new release tags. Check Courier's `cmd/main.go` and chart values for new flags. Check Dispatch's `AGENTS.md` and `src/lib` for new environment variables and defaults. Record which options to enable or defer in the upgrade PR.
-
-Run `flate test all --path ./kubernetes/clusters/main` and inspect the rendered manager arguments and Dispatch environment. After rollout, compare them with the live Deployments in `llm`. Check each Dispatch binding against the available `LaneProfile` resources.
-
-### Review policy
-
-- Courier uses `--pr-reviewer-identity` to read findings. Each `--trusted-reviewer` entry separately authorizes an independent approval for one repository. Compare the list with enabled Dispatch repositories when adding or retiring a project. Verify the exact GitHub login before extending trust.
-- Courier can settle a no-change fix only when the approval matches the head and the other checks pass. A later comment can still prevent settlement. Trust does not authorize merging.
-- Dispatch uses `DISPATCH_APPROVED_ADVISORY_MODE=hold` across repositories. It withholds proven advisory-only feedback on an approved head. A standing change request, unmet obligation or new head requires a fresh assessment.
-- To roll back, remove the trust entries and set advisory mode to `work`. Verify both an approved advisory-only PR and a PR with a standing change request after rollout.
-
 ## Stage by stage
 
 ### Sync and groom
@@ -51,11 +38,11 @@ Courier polls Dispatch every 30 seconds. The configured bindings are:
 |---|---|---|
 | `local` | `local` | `courier-local` |
 | `local` | `local-fast` | `courier-local-fast` |
-| `local` | `minimax` | `courier-cloud` |
+| `frontier` | `minimax` | `courier-cloud` |
 | `normal` | `rebase` | `courier-rebase` |
 | `frontier` | `frontier` | `courier-frontier` |
 
-Local and MiniMax share the normal queue. Frontier is the exclusive escalation lane. These bindings select consumers; they do not reserve normal work for a particular model.
+The two local profiles share routine work. The MiniMax and frontier profiles share escalation work. Each profile polls its queue independently.
 
 Dispatch aliases `normal` and `cloud` to `local`, and `escalated` to `frontier`. Compare the authenticated identity with the configured binding during authorization investigations.
 
@@ -91,13 +78,13 @@ Current profile bindings are:
 |---|---|---|
 | `local` | `litellm/nemochonk-nano` | Qwen4-35B workers and `free-pool` |
 | `local-fast` | `litellm/qwen4-35b` | Qwen4-35B workers and `free-pool` |
-| `minimax` | `litellm-anthropic/MiniMax-M3` | M3 oracle and M3.1 Flash workers |
+| `minimax` | `litellm/dsv4.1f` | DeepSeek reviewer and MiniMax M3.1 Flash explorer, implementer and oracle |
 | `frontier` | `litellm/reasoning-pool` | `implementation-pool`, MiniMax explorer, GLM reviewer and `dsv4.1f` oracle |
 | `rebase` | `litellm/qwen4-35b` | No delegation |
 
 Each local run can use one Qwen4 subagent at a time. A free Courier slot does not reserve inference capacity.
 
-MiniMax framing serializes delegation to one worker. Its roles share provider allowance. A separate review session provides an independent assessment, but not model-family diversity.
+MiniMax runs one delegated worker at a time. Its capacity check reads the MiniMax `general` allowance. The `dsv4.1f` route prefers MiniMax and can also use Neuralwatt. The check does not measure Neuralwatt capacity.
 
 Require one independent review for consequential behavior changes, including authority, destructive recovery, financial operations, and concurrency. Understood low-risk mechanical changes need self-verification, not automatic delegation. Dependency updates require an upstream impact assessment before treating them as low risk.
 
