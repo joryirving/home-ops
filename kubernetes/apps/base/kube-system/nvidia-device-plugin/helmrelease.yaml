@@ -13,20 +13,6 @@ spec:
       url: oci://ghcr.io/home-operations/charts-mirror/nvidia-device-plugin
   interval: 1h
   values:
-    runtimeClassName: nvidia
-    failOnInitError: false
-    # config:
-    #   default: timeslice
-    #   map:
-    #     timeslice: |-
-    #       version: v1
-    #       flags:
-    #         migStrategy: none
-    #       sharing:
-    #         timeSlicing:
-    #           resources:
-    #             - name: nvidia.com/gpu
-    #               replicas: 2
     affinity:
       nodeAffinity:
         requiredDuringSchedulingIgnoredDuringExecution:
@@ -35,3 +21,15 @@ spec:
                 - key: topology.kubernetes.io
                   operator: In
                   values: ["egpu"]
+    cdi:
+      nvidiaHookPath: /var/lib/nvidia/toolkit/nvidia-cdi-hook
+    deviceListStrategy: cdi-cri
+    failOnInitError: true
+    gfd:
+      enabled: false
+    nfd:
+      enabled: false
+    nvidiaDevRoot: /
+    nvidiaDriverRoot: /
+    podAnnotations:
+      nvidia.cdi.k8s.io/container.nvidia-device-plugin-ctr: management.nvidia.com/gpu=all
