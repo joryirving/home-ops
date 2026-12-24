@@ -20,5 +20,4 @@
 - [Planned cluster shutdown](./notes/planned-cluster-shutdown.md)
 - [rclone](./notes/rclone.md)
 - [rpi-nut](./notes/rpi-nut.md)
-- [Talos 1.15 upgrade](./notes/talos-1.15-upgrade.md)
 - [window](./notes/window.md)
