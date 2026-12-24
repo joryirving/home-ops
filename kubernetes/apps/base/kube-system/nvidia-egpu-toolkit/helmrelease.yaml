@@ -28,7 +28,7 @@ spec:
               tag: v1.20.3@sha256:468eab5c31e3ba0b3dbc16f194dd76da99289e1586b4e78a0fbad27ee52bfb5e
             env:
               CDI_ENABLED: "true"
-              CREATE_DEVICE_NODES: none
+              CREATE_DEVICE_NODES: control
               DEV_ROOT_CTR_PATH: /host
               DRIVER_ROOT_CTR_PATH: /host
               ENABLE_NRI_PLUGIN: "true"
@@ -53,6 +53,12 @@ spec:
         hostPathType: DirectoryOrCreate
         globalMounts:
           - path: /var/run/cdi
+      dev:
+        type: hostPath
+        hostPath: /dev
+        hostPathType: Directory
+        globalMounts:
+          - path: /host/dev
       host:
         type: hostPath
         hostPath: /
