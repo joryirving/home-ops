@@ -10,15 +10,10 @@ This skill scaffolds a new application for this repository's Flux layout.
 ## Repository-specific assumptions
 
 - Base app manifests live in `kubernetes/apps/base/<namespace>/<app>/`
-- Cluster overlays live in `kubernetes/apps/<cluster>/<namespace>/apps/<app>/ks.yaml`
-- The per-cluster `ArtifactGenerator` (`kubernetes/clusters/<cluster>/flux-instance/artifactgenerator.yaml`) discovers every `kubernetes/apps/<cluster>/<namespace>/apps/<app>/` directory as artifact `{app}`; never edit it to add or remove an app
-- The directory name becomes the artifact name and must be a lowercase DNS label (alphanumerics and hyphens) of at most 63 characters; artifact names must be unique across namespaces within a cluster
-- Discovery pairs `apps/<app>/` with the base directory `kubernetes/apps/base/<namespace>/<app>/`; both must exist (validated by `scripts/artifact-generators.py`)
-- The Namespace and alerting rules come from `kubernetes/components/namespace`
-- Every app declares its chart source inline in `helmrelease.yaml` via `spec.chart` (`kind: OCIRepository`) with `spec.chart.spec.url` and `spec.chart.spec.ref.tag`
-- Secrets use `external-secrets` with the `onepassword` `ClusterSecretStore`
-- Repo YAML uses 2-space indentation (`.editorconfig`); re-indent the 4-space templates below when writing files
-- Order fields per `.agents/instructions/sorting.instructions.md`
+- Cluster overlays live in `kubernetes/apps/<cluster>/<namespace>/<app>.yaml`
+- Run `python3 scripts/artifact-generators.py --generate` after you change the list of active apps. Do not edit the generated inventories by hand.
+- Use a lowercase DNS label of at most 63 characters for each artifact name. Use each name only once per cluster.
+- Match the overlay file name and `sourceRef.name` to the shared base directory name.
 
 ## Workflow
 
@@ -77,7 +72,7 @@ resources:
     - ./helmrelease.yaml
 ```
 
-Add `./externalsecret.yaml` only if secrets are needed. Add other resource files only when required. Keep the resource list alphabetized.
+Add `./externalsecret.yaml` only if secrets are needed. Add other resource files only when required. Keep the resource list in alphabetical order. Run `python3 scripts/artifact-generators.py --generate` after you update it. An unlisted overlay does not publish an artifact.
 
 #### `kubernetes/apps/base/<namespace>/<app>/helmrelease.yaml`
 
@@ -162,7 +157,7 @@ If the app needs templated secret data, mirror patterns from similar existing ap
 
 For each selected cluster, create:
 
-`kubernetes/apps/<cluster>/<namespace>/apps/<app>/ks.yaml`
+`kubernetes/apps/<cluster>/<namespace>/<app>.yaml`
 
 Template:
 
@@ -187,7 +182,9 @@ spec:
     wait: false
 ```
 
-`sourceRef.name` must equal the `apps/` directory name: discovery renders one artifact per directory and `scripts/artifact-generators.py` fails a mismatch. Cluster-local config that varies per cluster lives in `apps/<app>/config/` with its own KS document reading the same artifact (see `apps/tuppr/`). `CLUSTER` and the storage variables are injected by the cluster's `cluster-apps` Kustomization, so don't repeat them here. Only include `components` or `dependsOn` when the app needs them. Follow nearby overlay manifests in the same namespace for exact patterns.
+Match `sourceRef.name` to the overlay file name without `.yaml`. Put cluster-specific files in `apps/<app>/config/`. For an example with a separate Kustomization that reads those files, see `tuppr.yaml`.
+
+The cluster's `cluster-apps` Kustomization sets `CLUSTER` and the storage variables. Follow the overlay files in the same namespace for `components` and `dependsOn`.
 
 ### Step 6: Update overlay kustomizations
 
@@ -199,7 +196,7 @@ Add:
 
 ```yaml
 resources:
-    - ./apps/<app>/ks.yaml
+    - ./<app>.yaml
 ```
 
 Keep the resource list alphabetized. The directory itself is what creates the artifact, so removing an app means deleting `apps/<app>/` (plus the base directory when decommissioning everywhere): commenting out the entry while keeping the directory publishes an orphan artifact and fails validation.
@@ -217,7 +214,7 @@ Verify that:
 
 ## Notes
 
-- One artifact can serve several apps: put multiple KS documents in one `apps/<artifact>/ks.yaml` and multiple app directories under `kubernetes/apps/base/<namespace>/<artifact>/` (see `apps/plex/` and `apps/exporters/`). The artifact name is the directory name, not the app name. `renovate` is the exception: native discovery cannot union two base directories into one artifact, so it keeps two artifacts (`renovate-operator`, `renovate-jobs`).
+- One artifact can serve several apps. Put their Flux Kustomizations in one `<artifact>.yaml` and the app manifests under `kubernetes/apps/base/<namespace>/<artifact>/`. See `plex.yaml` and `exporters.yaml`.
 - Declare chart sources inline in `helmrelease.yaml` via `spec.chart` (`kind: OCIRepository`); standalone `ocirepository.yaml` files are only for non-HelmRelease consumers.
 - Prefer minimal scaffolding that matches existing apps in the same namespace.
 - If the workload is not a good fit for `app-template`, stop and ask the user before continuing.

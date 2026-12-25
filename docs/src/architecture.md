@@ -161,11 +161,13 @@ tofu-controller on the utility cluster applies these from an OCI artifact publis
 
 Follow `.agents/skills/add-app/SKILL.md`. In short:
 
-1. Create `kubernetes/apps/base/<namespace>/<app>/` with `kustomization.yaml`, `helmrelease.yaml` and `ocirepository.yaml`
-2. Add a Flux `Kustomization` at `kubernetes/apps/<cluster>/<namespace>/apps/<app>/ks.yaml` reading the `ExternalArtifact` named `<app>` and pointing at that base directory, for each target cluster. The per-cluster `ArtifactGenerator` discovers `apps/<app>/` directories by path pattern, so the artifact appears with no generator edit
-3. List `./apps/<app>/ks.yaml` in `kubernetes/apps/<cluster>/<namespace>/kustomization.yaml`
-4. Add any secrets to 1Password, reference via `external-secrets`
-5. Commit and push - Flux will auto-apply
+1. Create `kubernetes/apps/base/<namespace>/<app>/` with the shared app manifests.
+2. Add `<app>.yaml` under `kubernetes/apps/<cluster>/<namespace>/` for each target cluster.
+3. Set `sourceRef` to `ExternalArtifact/<app>` and `spec.path` to the shared base directory.
+4. List `./<app>.yaml` in the namespace's `kustomization.yaml`.
+5. Run `python3 scripts/artifact-generators.py --generate` and commit the updated inventories.
+
+Each inventory includes only artifacts used by active Kustomizations on its cluster. CI rejects stale inventories. An unlisted overlay does not publish an artifact.
 
 ---
 

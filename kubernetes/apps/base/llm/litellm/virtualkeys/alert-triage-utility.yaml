@@ -1,0 +1,30 @@
+---
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMVirtualKey
+metadata:
+  name: alert-triage-utility
+spec:
+  proxyRef: litellm
+  keyAlias: Alert Triage Utility
+  secretName: litellm-key-alert-triage-utility
+  secretKey: api-key
+  models:
+    - qwen4-35b-slow
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: alert-triage-utility
+spec:
+  secretStoreRefs:
+    - name: onepassword
+      kind: ClusterSecretStore
+  selector:
+    secret:
+      name: litellm-key-alert-triage-utility
+  data:
+    - match:
+        secretKey: api-key
+        remoteRef:
+          remoteKey: litellm
+          property: LITELLM_ALERT_TRIAGE_UTILITY_API_KEY
