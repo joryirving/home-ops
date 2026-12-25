@@ -6,6 +6,15 @@ metadata:
   name: k8s-gpu-dra-driver
 spec:
   interval: 1h
+  patches:
+    # Keep Skirk's separate inference and monitoring claims working.
+    - patch: |
+        - op: replace
+          path: /spec/chart/spec/ref/tag
+          value: 1.0.1
+      target:
+        kind: HelmRelease
+        name: k8s-gpu-dra-driver
   path: ./kubernetes/apps/base/kube-system/k8s-gpu-dra-driver
   wait: true
   prune: true
