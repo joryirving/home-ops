@@ -16,6 +16,15 @@ spec:
     - name: k8s-gpu-dra-driver
       namespace: kube-system
   values:
+    # The AMD DRA driver cannot prepare separate claims for Skirk's GPU.
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: kubernetes.io/hostname
+                  operator: NotIn
+                  values: [skirk]
     fullnameOverride: drm-exporter-amd
     config:
       logLevel: info
