@@ -48,26 +48,16 @@ metadata:
     inference.llmkube.dev/idle-metric-path: /metrics?format=prometheus
 spec:
   args:
-    - |-
-      import os
-      import sys
-      from pathlib import Path
-      model_dir = Path(os.environ["LLMKUBE_MODEL_DIR"])
-      sys.argv = [
-          "/usr/local/bin/serve-layla.py",
-          "--model", os.environ["LLMKUBE_MODEL_PATH"],
-          "--ple", str(model_dir / "engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file"),
-          "--mtp", str(model_dir / "MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf"),
-          "--context", "262144",
-          "--expert-cache", "6144",
-      ]
-      source = Path("/usr/local/bin/serve-layla.py").read_text()
-      old = '"parallel": 1,'
-      assert source.count(old) == 1
-      exec(compile(source.replace(old, '"parallel": 2,'), "/usr/local/bin/serve-layla.py", "exec"), {"__name__": "__main__"})
-  command:
-    - /usr/sbin/python3
-    - -c
+    - --model
+    - $(LLMKUBE_MODEL_PATH)
+    - --ple
+    - $(LLMKUBE_MODEL_DIR)/engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file
+    - --mtp
+    - $(LLMKUBE_MODEL_DIR)/MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf
+    - --context
+    - "262144"
+    - --expert-cache
+    - "6144"
   containerPort: 8080
   contextSize: 262144
   endpoint:
