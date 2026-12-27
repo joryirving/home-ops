@@ -34,7 +34,7 @@ spec:
         strategy: Recreate
         containers:
           app:
-            image:
+            image: &orcaImage
               repository: ghcr.io/joryirving/orca
               tag: 1.4.324@sha256:47a83133925a99a8e02b65c4956d0ccd4afdf8687ff528cb1bdc5661ce9eecae
             env:
@@ -43,7 +43,7 @@ spec:
                   secretKeyRef:
                     name: litellm-key-opencode
                     key: api-key
-              PATH: /home/node/.local/bin:/home/node/.local/share/mise/shims:/opt/orca-server/bin:/usr/local/bin:/usr/bin:/bin
+              PATH: &path /home/node/.local/bin:/home/node/.local/share/mise/shims:/opt/orca-server/bin:/usr/local/bin:/usr/bin:/bin
               TZ: America/Edmonton
             envFrom:
               - secretRef:
@@ -61,19 +61,63 @@ spec:
                 memory: 1Gi
               limits:
                 memory: 8Gi
-            securityContext:
+            securityContext: &restricted
               allowPrivilegeEscalation: false
               capabilities:
                 drop: ["ALL"]
               readOnlyRootFilesystem: true
+          dotfiles:
+            image: *orcaImage
+            args:
+              - |
+                sync_profile() {
+                  cd "$HOME/.local/share/chezmoi" || return 1
+                  [[ $(git branch --show-current) == main ]] || return 1
+                  [[ $(git remote get-url origin) == https://github.com/joryirving/dotfiles.git ]] || return 1
+                  local changes
+                  changes=$(git status --porcelain) || return 1
+                  [[ -z $changes ]] || return 1
+                  timeout 60 git fetch --quiet origin main || return 1
+                  local revision
+                  revision=$(git rev-parse FETCH_HEAD) || return 1
+                  git merge-base --is-ancestor HEAD "$revision" || return 1
+                  git merge --quiet --ff-only "$revision" || return 1
+                  [[ $revision != "$applied" ]] || return 0
+                  cd "$HOME" || return 1
+                  [[ $(chezmoi execute-template '{{ `{{ .orcaHost }}` }}') == true ]] || return 1
+                  timeout 90 chezmoi apply --no-tty --exclude=scripts,externals "$HOME/.config/opencode" "$HOME/.agents/skills" || return 1
+                  applied=$revision
+                  echo "Applied dotfiles $revision"
+                }
+                applied=''
+                while true; do
+                  sync_profile || echo 'Orca dotfiles sync failed; retrying in five minutes' >&2
+                  sleep 300
+                done
+            command: ["/usr/bin/catatonit", "--", "/bin/bash", "-c"]
+            env:
+              GIT_TERMINAL_PROMPT: "0"
+              PATH: *path
+            resources:
+              requests:
+                cpu: 5m
+                memory: 32Mi
+              limits:
+                memory: 256Mi
+            securityContext: *restricted
     persistence:
       data:
         existingClaim: *app
-        globalMounts:
-          - path: /home/node
-            subPath: home
-          - path: /workspace
-            subPath: workspace
+        advancedMounts:
+          orca:
+            app:
+              - &home
+                path: /home/node
+                subPath: home
+              - path: /workspace
+                subPath: workspace
+            dotfiles:
+              - *home
       tmp:
         type: emptyDir
         globalMounts:
