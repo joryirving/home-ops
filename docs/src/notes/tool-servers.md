@@ -22,7 +22,7 @@ kubernetes/apps/main/llm/toolhive.yaml   # every Flux Kustomization above
   `mcp-tools`. Tool name conflicts are resolved by a `{workload}_` prefix. Sessions are kept
   in the `toolhive-config` Dragonfly.
 - **In-cluster**: OpenClaw and Paseo use `http://vmcp-mcp-gateway-internal.llm:4483/mcp` without an API key.
-  The gateway NetworkPolicy allows these pods and `envoy-external` on TCP 4483. Prometheus can reach only the metrics port, TCP 8080.
+  Any workload that can reach the internal gateway can use its tools without authentication.
 - **Public**: `mcp.jory.dev` through `envoy-external`. An Envoy `SecurityPolicy` enforces
   `apiKeyAuth` on the `x-api-key` header, with keys from the `mcp-gateway-api-keys` Secret
   (1Password `toolhive` item). Gatus expects a 401 without a key.
