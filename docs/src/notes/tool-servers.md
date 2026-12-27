@@ -21,7 +21,9 @@ kubernetes/apps/main/llm/toolhive.yaml   # every Flux Kustomization above
 - **`VirtualMCPServer` `mcp-gateway-internal`** aggregates every server in the `MCPGroup`
   `mcp-tools`. Tool name conflicts are resolved by a `{workload}_` prefix. Sessions are kept
   in the `toolhive-config` Dragonfly.
-- **In-cluster**: `vmcp-mcp-gateway-internal.llm:4483`, anonymous (no key).
+- **Clients**: OpenClaw and Paseo use `https://mcp.jory.dev/mcp`. Set distinct random values for
+  `TOOLHIVE_OPENCLAW_API_KEY` and `TOOLHIVE_PASEO_API_KEY` in the `toolhive` item before rollout.
+  Each client receives only its own key. The backend `vmcp-mcp-gateway-internal.llm:4483` still accepts anonymous requests.
 - **Public**: `mcp.jory.dev` through `envoy-external`. An Envoy `SecurityPolicy` enforces
   `apiKeyAuth` on the `x-api-key` header, with keys from the `mcp-gateway-api-keys` Secret
   (1Password `toolhive` item). Gatus expects a 401 without a key.
