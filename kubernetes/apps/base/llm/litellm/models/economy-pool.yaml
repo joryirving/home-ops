@@ -1,0 +1,43 @@
+---
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMModel
+metadata:
+  name: economy-pool-qwen4
+spec:
+  modelName: economy-pool
+  proxyRef: litellm
+  params:
+    model: openai/qwen4-35b-a3b-ud-iq4_xs
+    apiBase: http://qwen4-35b-strata.llm.svc.cluster.local:8080/v1
+    apiKey: sk-llmkube-noauth
+    additional:
+      temperature: 1.0
+      top_k: 20
+      top_p: 0.95
+  info:
+    mode: chat
+    maxInputTokens: 360448
+    maxOutputTokens: 16384
+    supportsFunctionCalling: true
+    supportsVision: true
+---
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMModel
+metadata:
+  name: economy-pool-minimax
+spec:
+  modelName: economy-pool
+  proxyRef: litellm
+  params:
+    model: minimax/MiniMax-M3.1-Flash
+    apiBase: https://api.minimax.io/v1
+    apiKey: os.environ/MINIMAX_API_KEY
+  info:
+    mode: chat
+    maxInputTokens: 360448
+    maxOutputTokens: 16384
+    supportsFunctionCalling: true
+    supportsVision: true
+    extra:
+      input_cost_per_token: 1.5e-07
+      output_cost_per_token: 6.0e-07
