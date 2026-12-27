@@ -22,6 +22,8 @@ spec:
     value: 'true'
   - name: CHATGPT_TOKEN_DIR
     value: /app/chatgpt_tokens
+  - name: PYTHONPATH
+    value: /etc/litellm-routing
   - name: DATABASE_URL
     valueFrom:
       secretKeyRef:
@@ -75,12 +77,18 @@ spec:
   volumes:
   - name: cache
     emptyDir: {}
+  - name: routing
+    configMap:
+      name: litellm-economy
   - name: ui
     persistentVolumeClaim:
       claimName: litellm
   volumeMounts:
   - name: cache
     mountPath: /app/cache
+  - name: routing
+    mountPath: /etc/litellm-routing
+    readOnly: true
   - name: ui
     mountPath: /app/chatgpt_tokens
   routerSettings:
@@ -96,6 +104,8 @@ spec:
     - qwen4-35b-slow:
       - qwen4-35b
   litellmSettings:
+    callbacks:
+    - economy.router
     success_callback:
     - prometheus
     failure_callback:
