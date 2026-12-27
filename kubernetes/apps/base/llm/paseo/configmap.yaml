@@ -45,12 +45,6 @@ data:
           "model": "litellm/reasoning-pool",
           "prompt": "{file:/etc/paseo/coordinator.md}\n\nDISPATCH: For every Dispatch tool that accepts agentName, explicitly pass agentName=\"smurf\". The remote MCP server does not inherit this container's environment.\n\n{file:/etc/paseo/workflow.md}"
         },
-        "vision-local": {
-          "description": "Local vision lane - NemoChonk Nano (232448 context, images). Use for screenshots, diagrams, OCR and any image input. NemoChonk remains the vision model.",
-          "mode": "subagent",
-          "model": "litellm/nemochonk-nano",
-          "prompt": "You read images. Answer only what was asked: transcribe text faithfully, describe layout and structure precisely, and say plainly when something is illegible rather than guessing. Keep it compact - you are feeding a coordinator, not a human reader."
-        },
         "coordinator-local": {
           "description": "Local-only coordinator: NemoChonk handles small low-risk work; delegates bounded implementation and exploration to up to two Qwen4 agentic-local workers. The NemoChonk pool has eight shared sessions, and three independent coordinators can contend; no capacity is guaranteed. Qwen4 has six shared slots on Ganyu across users. Wait for workers before continuing.",
           "mode": "primary",
@@ -63,12 +57,12 @@ data:
           "model": "litellm-anthropic/MiniMax-M3.1-Flash"
         },
         "agentic-local": {
-          "description": "Local sub-agent role (Qwen4-35B, 376832 context, vision-capable CPU reader): bounded implementation and reconnaissance. Image reads slow concurrent text; route bulk image work to vision lanes. Shared six-slot pool on Ganyu; conservative ceiling of two workers per run. Slots are shared, not reserved.",
+          "description": "Local sub-agent role (Qwen4-35B, 376832 context, native vision): bounded implementation and reconnaissance. Shared six-slot pool on Ganyu; conservative ceiling of two workers per run. Slots are shared, not reserved.",
           "mode": "subagent",
           "model": "litellm/qwen4-35b"
         },
         "implementer": {
-          "description": "Bounded delegated implementation on implementation-pool (144k; vision falls back to Qwen4). Use when delegation justifies overhead; parallelize only independent work. Cloud quota is limited.",
+          "description": "Bounded delegated implementation on implementation-pool (144k). Use when delegation justifies overhead; parallelize only independent work. Cloud quota is limited.",
           "mode": "subagent",
           "model": "litellm/implementation-pool"
         },
