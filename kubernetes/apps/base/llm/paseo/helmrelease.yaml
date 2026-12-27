@@ -19,6 +19,7 @@ spec:
         annotations:
           reloader.stakater.com/auto: "true"
         type: deployment
+        replicas: 0
         strategy: Recreate
         pod:
           automountServiceAccountToken: false
@@ -104,15 +105,9 @@ spec:
         ports:
           http:
             port: *port
-    route:
-      app:
-        hostnames: ["{{ .Release.Name }}.jory.dev"]
-        parentRefs:
-          - name: envoy-internal
-            namespace: network
     persistence:
       data:
-        existingClaim: *app
+        type: emptyDir
         advancedMounts:
           paseo:
             app:
