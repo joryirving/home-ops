@@ -266,7 +266,7 @@ account moved from pay-as-you-go to a subscription and the cap was removed.
 | `reasoning-pool`  | GLM Flash, Z.AI     | 4     | Z.AI       |
 | `reasoning-pool`  | GLM Flash, Neuralwatt | 5   | Neuralwatt |
 
-`dsv4.1f` replaced `dsv4f` on 2026-09-26 (#10533). Consumers: OpenClaw, Paseo, and Courier.
+`dsv4.1f` replaced `dsv4f` on 2026-09-26 (#10533). Consumers: OpenClaw and Courier.
 The `auto` complexity router was torn out on 2026-11-20 — unused (2 calls in 30 days)
 and untrusted; its LiteLLMModel and fallback entry are gone.
 

@@ -21,7 +21,7 @@ kubernetes/apps/main/llm/toolhive.yaml   # every Flux Kustomization above
 - **`VirtualMCPServer` `mcp-gateway-internal`** aggregates every server in the `MCPGroup`
   `mcp-tools`. Tool name conflicts are resolved by a `{workload}_` prefix. Sessions are kept
   in the `toolhive-config` Dragonfly.
-- **In-cluster**: OpenClaw and Paseo use `http://vmcp-mcp-gateway-internal.llm:4483/mcp` without an API key.
+- **In-cluster**: OpenClaw uses `http://vmcp-mcp-gateway-internal.llm:4483/mcp` without an API key.
   Any workload that can reach the internal gateway can use its tools without authentication.
 - **Public**: `mcp.jory.dev` through `envoy-external`. An Envoy `SecurityPolicy` enforces
   `apiKeyAuth` on the `x-api-key` header, with keys from the `mcp-gateway-api-keys` Secret
