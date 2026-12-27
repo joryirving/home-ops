@@ -1,0 +1,91 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app orca
+spec:
+  chart:
+    kind: OCIRepository
+    spec:
+      ref:
+        tag: 5.5.1
+      url: oci://ghcr.io/bjw-s-labs/helm/app-template
+  interval: 1h
+  dependsOn: []
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 120
+    controllers:
+      orca:
+        type: deployment
+        annotations:
+          reloader.stakater.com/auto: "true"
+        replicas: 1
+        strategy: Recreate
+        containers:
+          app:
+            image:
+              repository: ghcr.io/joryirving/orca
+              tag: 1.4.324@sha256:47a83133925a99a8e02b65c4956d0ccd4afdf8687ff528cb1bdc5661ce9eecae
+            env:
+              LITELLM_API_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: litellm-key-opencode
+                    key: api-key
+              PATH: /home/node/.local/bin:/home/node/.local/share/mise/shims:/opt/orca-server/bin:/usr/local/bin:/usr/bin:/bin
+              TZ: America/Edmonton
+            envFrom:
+              - secretRef:
+                  name: *app
+            probes:
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: &port 6768
+            resources:
+              requests:
+                cpu: 250m
+                memory: 1Gi
+              limits:
+                memory: 8Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+              readOnlyRootFilesystem: true
+    persistence:
+      data:
+        existingClaim: *app
+        globalMounts:
+          - path: /home/node
+            subPath: home
+          - path: /workspace
+            subPath: workspace
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+    route:
+      app:
+        hostnames: ["{{ .Release.Name }}.jory.dev"]
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+    service:
+      app:
+        ports:
+          http:
+            port: *port
