@@ -7,14 +7,20 @@ metadata:
   labels:
     release: kube-prometheus-stack
 spec:
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: virtualmcpserver
-      app.kubernetes.io/instance: mcp-gateway-internal
   namespaceSelector:
     matchNames:
       - llm
   podMetricsEndpoints:
-    - port: "8080"
+    # ToolHive declares only the HTTP port, but serves metrics on 8080.
+    - interval: 15s
       path: /metrics
-      interval: 15s
+      port: http
+      relabelings:
+        - regex: '(.+):[0-9]+'
+          replacement: '$1:8080'
+          sourceLabels: [__address__]
+          targetLabel: __address__
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: mcp-gateway-internal
+      app.kubernetes.io/name: virtualmcpserver
