@@ -331,6 +331,21 @@ spec:
             init:
               - path: /tmp/openclaw.json
                 subPath: openclaw.json
+      bin-day-webhook:
+        type: custom
+        volumeSpec:
+          secret:
+            secretName: openclaw-bin-day
+            optional: true
+            defaultMode: 288 # 0440
+            items:
+              - key: BIN_DAY_WEBHOOK_UUID
+                path: webhook-uuid
+        advancedMounts:
+          openclaw:
+            app:
+              - path: /var/run/secrets/bin-day
+                readOnly: true
       # Replaces the pod-level automount for the gateway container only;
       # keeps the in-cluster credential layout (token/ca.crt/namespace).
       serviceaccount-token:
