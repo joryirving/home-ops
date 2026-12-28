@@ -18,6 +18,10 @@ spec:
             matchLabels:
               app.kubernetes.io/name: envoy
               gateway.networking.k8s.io/gateway-name: envoy-external
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/controller: orca
+              app.kubernetes.io/instance: orca
       ports:
         - port: 4483
           protocol: TCP
@@ -30,6 +34,42 @@ spec:
               app.kubernetes.io/name: prometheus
       ports:
         - port: 8080
+          protocol: TCP
+    # Cilium dropped same-node replies to the gateway's ephemeral ports without these rules.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - endPort: 60999
+          port: 32768
+          protocol: TCP
+        - endPort: 60999
+          port: 32768
+          protocol: UDP
+    - from:
+        - podSelector:
+            matchLabels:
+              app: toolhive-config-dragonfly
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: litellm
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: mcpserver
+              toolhive: "true"
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: mcp-grafana
+      ports:
+        - endPort: 60999
+          port: 32768
           protocol: TCP
   podSelector:
     matchLabels:
