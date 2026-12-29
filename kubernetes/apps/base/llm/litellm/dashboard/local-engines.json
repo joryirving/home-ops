@@ -215,13 +215,13 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(strata:live_prefill_tok_s_mean{model=\"qwen4-35b-strata\"})",
+          "expr": "sum(rate(qengine_prefill_tokens_total{service=\"muse-glimmer-1-5-strata\"}[5m]))",
           "instant": true,
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "Qwen4 Strata prefill tok/s",
+      "title": "Glimmer QEngine prefill tok/s",
       "type": "stat"
     },
     {
@@ -278,13 +278,13 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(vllm:generation_tokens_total{model=\"qwen4-35b-strata\"}[5m]))",
+          "expr": "sum(rate(qengine_generated_tokens_total{service=\"muse-glimmer-1-5-strata\"}[5m]))",
           "instant": true,
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "Qwen4 Strata output tok/s (5m)",
+      "title": "Glimmer QEngine output tok/s (5m)",
       "type": "stat"
     },
     {
@@ -593,13 +593,13 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max_over_time(strata:live_prefill_tok_s_mean{model=\"qwen4-35b-strata\"}[${__range}:30s])",
+          "expr": "max_over_time((sum(rate(qengine_prefill_tokens_total{service=\"muse-glimmer-1-5-strata\"}[1m])))[${__range}:30s])",
           "instant": true,
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "Qwen4 Strata prefill peak tok/s",
+      "title": "Glimmer QEngine prefill peak tok/s",
       "type": "stat"
     },
     {
@@ -656,13 +656,13 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max_over_time((sum(rate(vllm:generation_tokens_total{model=\"qwen4-35b-strata\"}[5m])))[${__range}:30s])",
+          "expr": "max_over_time((sum(rate(qengine_generated_tokens_total{service=\"muse-glimmer-1-5-strata\"}[5m])))[${__range}:30s])",
           "instant": true,
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "Qwen4 Strata output peak tok/s (5m)",
+      "title": "Glimmer QEngine output peak tok/s (5m)",
       "type": "stat"
     },
     {
@@ -939,14 +939,14 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"})",
+          "expr": "sum(qengine_active_sequences{service=\"muse-glimmer-1-5-strata\"})",
           "instant": true,
           "range": false,
           "refId": "A",
           "legendFormat": ""
         }
       ],
-      "title": "Qwen4 Strata lanes busy",
+      "title": "Glimmer QEngine lanes busy",
       "type": "stat",
       "description": "Slots in any non-idle state on Strata (reading = prefill, generating = decode)."
     },
@@ -1211,14 +1211,14 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(strata:live_slots{model=\"qwen4-35b-strata\", state=\"reading\"})",
+          "expr": "sum(qengine_queued_requests{service=\"muse-glimmer-1-5-strata\"})",
           "instant": true,
           "range": false,
           "refId": "A",
           "legendFormat": ""
         }
       ],
-      "title": "Qwen4 Strata prefilling",
+      "title": "Glimmer QEngine prefilling",
       "type": "stat",
       "description": "Slots currently reading a prompt (prefill), not decoding."
     },
@@ -1355,7 +1355,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * sum(llamacpp:requests_processing{model=\"nemochonk-nano-gufo\"}) / clamp_min(sum(llamacpp:requests_processing{model=\"nemochonk-nano-gufo\"} or vllm:num_requests_running{model=\"qwen4-35b-layla\"} or strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"}), 1)",
+          "expr": "100 * sum(llamacpp:requests_processing{model=\"nemochonk-nano-gufo\"}) / clamp_min(sum(llamacpp:requests_processing{model=\"nemochonk-nano-gufo\"} or vllm:num_requests_running{model=\"qwen4-35b-layla\"} or qengine_active_sequences{service=\"muse-glimmer-1-5-strata\"}), 1)",
           "instant": true,
           "range": false,
           "refId": "A",
@@ -1473,11 +1473,11 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"})",
+          "expr": "sum(qengine_active_sequences{service=\"muse-glimmer-1-5-strata\"})",
           "instant": false,
           "range": true,
           "refId": "B",
-          "legendFormat": "Qwen4 Strata"
+          "legendFormat": "Glimmer QEngine"
         },
         {
           "datasource": {
@@ -1545,7 +1545,7 @@
               }
             ]
           },
-          "unit": "none"
+          "unit": "percent"
         },
         "overrides": []
       },
@@ -1574,14 +1574,14 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (state) (strata:live_slots{model=\"qwen4-35b-strata\"})",
+          "expr": "100 * qengine_kv_used_tokens{service=\"muse-glimmer-1-5-strata\"} / qengine_kv_pool_tokens{service=\"muse-glimmer-1-5-strata\"}",
           "instant": false,
           "range": true,
           "refId": "A",
           "legendFormat": "{{state}}"
         }
       ],
-      "title": "Qwen4 Strata slot states",
+      "title": "Glimmer QEngine KV pool usage %",
       "type": "timeseries"
     },
     {
@@ -1675,7 +1675,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "clamp_min(sum(litellm_in_flight_requests) - sum(llamacpp:requests_processing{model=\"nemochonk-nano-gufo\"} or vllm:num_requests_running{model=\"qwen4-35b-layla\"} or strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"}), 0)",
+          "expr": "clamp_min(sum(litellm_in_flight_requests) - sum(llamacpp:requests_processing{model=\"nemochonk-nano-gufo\"} or vllm:num_requests_running{model=\"qwen4-35b-layla\"} or qengine_active_sequences{service=\"muse-glimmer-1-5-strata\"}), 0)",
           "instant": false,
           "range": true,
           "refId": "B",
@@ -1787,7 +1787,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(llamacpp:requests_processing{model=\"nemochonk-nano-gufo\"} or vllm:num_requests_running{model=\"qwen4-35b-layla\"} or strata:live_slots{model=\"qwen4-35b-strata\", state!=\"idle\"})",
+          "expr": "sum(llamacpp:requests_processing{model=\"nemochonk-nano-gufo\"} or vllm:num_requests_running{model=\"qwen4-35b-layla\"} or qengine_active_sequences{service=\"muse-glimmer-1-5-strata\"})",
           "instant": false,
           "range": true,
           "refId": "B",
@@ -1904,11 +1904,11 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(vllm:generation_tokens_total{model=\"qwen4-35b-strata\"}[5m]))",
+          "expr": "sum(rate(qengine_generated_tokens_total{service=\"muse-glimmer-1-5-strata\"}[5m]))",
           "instant": false,
           "range": true,
           "refId": "B",
-          "legendFormat": "Qwen4 Strata"
+          "legendFormat": "Glimmer QEngine"
         },
         {
           "datasource": {
@@ -2019,11 +2019,11 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "strata:live_prefill_tok_s_mean{model=\"qwen4-35b-strata\"}",
+          "expr": "sum(rate(qengine_prefill_tokens_total{service=\"muse-glimmer-1-5-strata\"}[5m]))",
           "instant": false,
           "range": true,
           "refId": "B",
-          "legendFormat": "Qwen4 Strata"
+          "legendFormat": "Glimmer QEngine"
         },
         {
           "datasource": {
@@ -2324,7 +2324,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "strata:live_prompt_read{model=\"qwen4-35b-strata\"}",
+          "expr": "qengine_kv_used_tokens{service=\"muse-glimmer-1-5-strata\"}",
           "instant": false,
           "range": true,
           "refId": "A",
@@ -2335,14 +2335,14 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "strata:engine_max_context{model=\"qwen4-35b-strata\"}",
+          "expr": "393216",
           "instant": false,
           "range": true,
           "refId": "B",
           "legendFormat": "engine max context (384k)"
         }
       ],
-      "title": "Qwen4 Strata prompt size vs engine context",
+      "title": "Glimmer QEngine prompt size vs engine context",
       "type": "timeseries"
     },
     {
@@ -2436,11 +2436,11 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * sum(rate(vllm:prefix_cache_hits_total{model=\"qwen4-35b-strata\"}[$__rate_interval])) / (sum(rate(vllm:prefix_cache_queries_total{model=\"qwen4-35b-strata\"}[$__rate_interval])) > 0)",
+          "expr": "100 * sum(rate(qengine_cached_tokens_total{service=\"muse-glimmer-1-5-strata\"}[$__rate_interval])) / (sum(rate(qengine_prompt_tokens_total{service=\"muse-glimmer-1-5-strata\"}[$__rate_interval])) > 0)",
           "instant": false,
           "range": true,
           "refId": "B",
-          "legendFormat": "Qwen4 Strata"
+          "legendFormat": "Glimmer QEngine"
         },
         {
           "datasource": {
@@ -2713,19 +2713,19 @@
         },
         {
           "refId": "D",
-          "expr": "sum(increase(vllm:prompt_tokens_total{model=\"qwen4-35b-strata\"}[24h]))",
+          "expr": "sum(increase(qengine_prefill_tokens_total{service=\"muse-glimmer-1-5-strata\"}[24h]))",
           "legendFormat": "Strata prompt",
           "range": false
         },
         {
           "refId": "E",
-          "expr": "sum(increase(vllm:prefix_cache_hits_total{model=\"qwen4-35b-strata\"}[24h]))",
+          "expr": "sum(increase(qengine_cached_tokens_total{service=\"muse-glimmer-1-5-strata\"}[24h]))",
           "legendFormat": "Strata prefix hits",
           "range": false
         },
         {
           "refId": "F",
-          "expr": "sum(increase(vllm:generation_tokens_total{model=\"qwen4-35b-strata\"}[24h]))",
+          "expr": "sum(increase(qengine_generated_tokens_total{service=\"muse-glimmer-1-5-strata\"}[24h]))",
           "legendFormat": "Strata generated",
           "range": false
         },
@@ -3022,22 +3022,22 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "strata:gpu_util{model=\"qwen4-35b-strata\"}",
+          "expr": "qengine_gpu_utilization_percent{service=\"muse-glimmer-1-5-strata\"}",
           "instant": false,
           "range": true,
           "refId": "A",
-          "legendFormat": "Qwen4 Strata util %"
+          "legendFormat": "Glimmer QEngine util %"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * strata:gpu_mem_used_bytes{model=\"qwen4-35b-strata\"} / clamp_min(strata:gpu_mem_total_bytes{model=\"qwen4-35b-strata\"}, 1)",
+          "expr": "qengine_gpu_memory_used_bytes{service=\"muse-glimmer-1-5-strata\"} / 1073741824",
           "instant": false,
           "range": true,
           "refId": "B",
-          "legendFormat": "Qwen4 Strata GPU mem %"
+          "legendFormat": "Glimmer QEngine GPU mem GiB"
         },
         {
           "datasource": {
@@ -3102,7 +3102,7 @@
     "to": "now"
   },
   "timezone": "browser",
-  "title": "Local engines (NemoChonk Gufo + Qwen4 Strata + Qwen4 Layla)",
+  "title": "Local engines (NemoChonk Gufo + Glimmer QEngine + Qwen4 Layla)",
   "uid": "qfn-engines",
   "version": 1
 }
