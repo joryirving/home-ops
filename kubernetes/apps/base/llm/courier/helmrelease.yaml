@@ -94,15 +94,15 @@ spec:
           provider: prometheus
           baseURL: http://prometheus-operated.observability.svc.cluster.local:9090
           query: >-
-            clamp_min(100 * (4 - sum(llamacpp:requests_processing{model="nemochonk-nano-gufo"}) - sum(llamacpp:requests_deferred{model="nemochonk-nano-gufo"})) / 4, 0)
+            clamp_min(100 * (4 - sum(llamacpp:requests_processing{model="nemochonk-nano"}) - sum(llamacpp:requests_deferred{model="nemochonk-nano"})) / 4, 0)
             * on() (clamp_min(6 - sum(qengine_active_sequences{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"}) - sum(qengine_queued_requests{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"}), 0) >= bool 2)
-            and on() (count(llamacpp:requests_processing{model="nemochonk-nano-gufo"}) == 1)
-            and on() (count(llamacpp:requests_deferred{model="nemochonk-nano-gufo"}) == 1)
-            and on() (min(llamacpp:requests_processing{model="nemochonk-nano-gufo"}) >= 0)
-            and on() (max(llamacpp:requests_processing{model="nemochonk-nano-gufo"}) <= 4)
-            and on() (min(llamacpp:requests_deferred{model="nemochonk-nano-gufo"}) >= 0)
-            and on() (time() - min(timestamp(llamacpp:requests_processing{model="nemochonk-nano-gufo"})) < 90)
-            and on() (time() - min(timestamp(llamacpp:requests_deferred{model="nemochonk-nano-gufo"})) < 90)
+            and on() (count(llamacpp:requests_processing{model="nemochonk-nano"}) == 1)
+            and on() (count(llamacpp:requests_deferred{model="nemochonk-nano"}) == 1)
+            and on() (min(llamacpp:requests_processing{model="nemochonk-nano"}) >= 0)
+            and on() (max(llamacpp:requests_processing{model="nemochonk-nano"}) <= 4)
+            and on() (min(llamacpp:requests_deferred{model="nemochonk-nano"}) >= 0)
+            and on() (time() - min(timestamp(llamacpp:requests_processing{model="nemochonk-nano"})) < 90)
+            and on() (time() - min(timestamp(llamacpp:requests_deferred{model="nemochonk-nano"})) < 90)
             and on() (count(qengine_active_sequences{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"}) == 1)
             and on() (min(qengine_active_sequences{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"}) >= 0)
             and on() (min(qengine_queued_requests{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"}) >= 0)
