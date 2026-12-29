@@ -59,36 +59,56 @@ kind: InferenceService
 metadata:
   name: muse-glimmer-1-5-strata
   annotations:
-    inference.llmkube.dev/idle-metric: vllm:num_requests_running
-    inference.llmkube.dev/idle-metric-path: /metrics?format=prometheus
+    inference.llmkube.dev/idle-metric: llamacpp:requests_processing
+    inference.llmkube.dev/idle-metric-path: /metrics
 spec:
   command:
-    - /bin/sh
-    - -ec
-    - |
-      data_dir=/data/strata-glimmer-044-iq3s-393216-s6
-      draft=dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf
-      model_path=/data/8c3259d585e8a2a2/Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_S.gguf
-      test -r "$model_path"
-      test -r "/data/8c3259d585e8a2a2/$draft"
-      mkdir -p "$data_dir/models/glimmer"
-      ln -sfn "/data/8c3259d585e8a2a2/$draft" "$data_dir/models/glimmer/$draft"
-      ln -sfn "/data/8c3259d585e8a2a2/mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf" "$data_dir/models/glimmer/mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf"
-      strata launch --family glimmer --model gsq-rco-iq3_s --model-path "$model_path" \
-        --data-dir "$data_dir" --context 393216 --kv q8_0 --vision gpu --parallel 6 \
-        --drafting dflash2 --tune skip --access lan --port 8080 --yes --no-tui --no-api-key \
-        --feed https://github.com/niko1221/Strata/releases/download/v0.2.44/strata-feed.json
-      while /opt/strata/terminal/python/bin/python3 -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8080/v1/models", timeout=5)' 2>/dev/null; do
-        sleep 15
-      done
-      exit 1
+    - "/app/llama-server"
+    - "--host"
+    - "0.0.0.0"
+    - "--port"
+    - "8080"
+    - "--model"
+    - "/data/8c3259d585e8a2a2/Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_S.gguf"
+    - "--alias"
+    - "muse-glimmer-1-5"
+    - "--mmproj"
+    - "/data/8c3259d585e8a2a2/mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf"
+    - "--parallel"
+    - "4"
+    - "--kv-unified"
+    - "--ctx-size"
+    - "393216"
+    - "--kv-unified-per-slot"
+    - "393216"
+    - "--cache-type-k"
+    - "q8_0"
+    - "--cache-type-v"
+    - "q8_0"
+    - "--flash-attn"
+    - "on"
+    - "--fit"
+    - "off"
+    - "--n-gpu-layers"
+    - "all"
+    - "--metrics"
+    - "--jinja"
+    - "--temp"
+    - "1.0"
+    - "--top-p"
+    - "0.95"
+    - "--top-k"
+    - "64"
+    - "--min-p"
+    - "0"
+    - "--spec-type"
+    - "draft-dflash2"
+    - "--spec-draft-model"
+    - "/data/8c3259d585e8a2a2/dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf"
   containerPort: 8080
   endpoint:
     port: 8080
     type: ClusterIP
-  env:
-    - name: STRATA_ALLOWED_HOSTS
-      value: muse-glimmer-1-5-strata.llm.svc.cluster.local,muse-glimmer-1-5-strata.llm.svc,muse-glimmer-1-5-strata
   extraVolumeMounts:
     - mountPath: /data
       name: models
@@ -96,7 +116,7 @@ spec:
     - name: models
       persistentVolumeClaim:
         claimName: llmkube-ganyu-cache
-  image: ghcr.io/niko1221/strata:0.2.44-cuda13@sha256:c6a2b2c6eb7f17d853a7995134919591e33f4783f224986b9dd2ad866462cc47
+  image: ghcr.io/ggml-org/llama.cpp:server-cuda@sha256:a32e62c8d0f3f8d78499fb617d8ccd40fdb5f438b113a85d3a5bab7cf64f72cf
   modelRef: muse-glimmer-1-5
   nodeSelector:
     kubernetes.io/hostname: ganyu
