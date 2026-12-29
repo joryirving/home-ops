@@ -1,0 +1,28 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/podmonitor_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: muse-glimmer-1-5-strata
+  labels:
+    release: kube-prometheus-stack
+spec:
+  namespaceSelector:
+    matchNames:
+      - llm
+  podMetricsEndpoints:
+    # QEngine serves Prometheus metrics on 9393, separate from the API port.
+    - interval: 15s
+      path: /metrics
+      port: http
+      relabelings:
+        - regex: '(.+):[0-9]+'
+          replacement: '$1:9393'
+          sourceLabels: [__address__]
+          targetLabel: __address__
+        - action: replace
+          sourceLabels: [__meta_kubernetes_pod_label_inference_llmkube_dev_service]
+          targetLabel: service
+  selector:
+    matchLabels:
+      inference.llmkube.dev/service: muse-glimmer-1-5-strata

@@ -86,16 +86,16 @@ spec:
           blockAtPercent: 50
           resumeAtPercent: 60
           pollIntervalSeconds: 300
-        # Gufo runs eight sessions; Strata runs six slots. Require complete, fresh
+        # Gufo runs eight sessions; QEngine runs six seats. Require complete, fresh
         # engine metrics and subtract queued requests.
-        # The local lane uses NemoChonk for coordination and Qwen4 for workers.
-        # Require two free slots on each engine before admitting work.
+        # The local lane uses NemoChonk for coordination and Glimmer for workers.
+        # Require two free seats on each engine before admitting work.
         - capacityID: local
           provider: prometheus
           baseURL: http://prometheus-operated.observability.svc.cluster.local:9090
           query: >-
             clamp_min(100 * (8 - sum(llamacpp:requests_processing{model="nemochonk-nano-gufo"}) - sum(llamacpp:requests_deferred{model="nemochonk-nano-gufo"})) / 8, 0)
-            * on() (clamp_min(sum(strata:live_slots{model="qwen4-35b-strata",state="idle"}) - sum(vllm:num_requests_waiting{model="qwen4-35b-strata"}), 0) >= bool 2)
+            * on() (clamp_min(6 - sum(qengine_active_sequences{service="muse-glimmer-1-5-strata"}) - sum(qengine_queued_requests{service="muse-glimmer-1-5-strata"}), 0) >= bool 2)
             and on() (count(llamacpp:requests_processing{model="nemochonk-nano-gufo"}) == 1)
             and on() (count(llamacpp:requests_deferred{model="nemochonk-nano-gufo"}) == 1)
             and on() (min(llamacpp:requests_processing{model="nemochonk-nano-gufo"}) >= 0)
@@ -103,35 +103,31 @@ spec:
             and on() (min(llamacpp:requests_deferred{model="nemochonk-nano-gufo"}) >= 0)
             and on() (time() - min(timestamp(llamacpp:requests_processing{model="nemochonk-nano-gufo"})) < 90)
             and on() (time() - min(timestamp(llamacpp:requests_deferred{model="nemochonk-nano-gufo"})) < 90)
-            and on() (count(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"}) == 3)
-            and on() (count(count by (state) (strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"})) == 3)
-            and on() (sum(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"}) <= 6)
-            and on() (count(vllm:num_requests_waiting{model="qwen4-35b-strata"}) == 1)
-            and on() (min(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"}) >= 0)
-            and on() (min(vllm:num_requests_waiting{model="qwen4-35b-strata"}) >= 0)
-            and on() (time() - min(timestamp(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"})) < 90)
-            and on() (time() - min(timestamp(vllm:num_requests_waiting{model="qwen4-35b-strata"})) < 90)
+            and on() (count(qengine_active_sequences{service="muse-glimmer-1-5-strata"}) == 1)
+            and on() (min(qengine_active_sequences{service="muse-glimmer-1-5-strata"}) >= 0)
+            and on() (min(qengine_queued_requests{service="muse-glimmer-1-5-strata"}) >= 0)
+            and on() (max(qengine_active_sequences{service="muse-glimmer-1-5-strata"}) <= 6)
+            and on() (time() - min(timestamp(qengine_active_sequences{service="muse-glimmer-1-5-strata"})) < 90)
+            and on() (time() - min(timestamp(qengine_queued_requests{service="muse-glimmer-1-5-strata"})) < 90)
           blockAtPercent: 50
           resumeAtPercent: 100
           pollIntervalSeconds: 30
           timeoutSeconds: 5
           maxAgeSeconds: 60
           maxSampleAgeSeconds: 90
-        # The fast lane uses only Strata. Start with at least two free
-        # slots; a single available slot is reserved for other consumers.
+        # The fast lane uses only QEngine. Start with at least two free
+        # seats; a single available seat is reserved for other consumers.
         - capacityID: local-fast
           provider: prometheus
           baseURL: http://prometheus-operated.observability.svc.cluster.local:9090
           query: >-
-            100 * clamp_min(sum(strata:live_slots{model="qwen4-35b-strata",state="idle"}) - sum(vllm:num_requests_waiting{model="qwen4-35b-strata"}), 0) / 6
-            and on() (count(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"}) == 3)
-            and on() (count(count by (state) (strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"})) == 3)
-            and on() (sum(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"}) <= 6)
-            and on() (count(vllm:num_requests_waiting{model="qwen4-35b-strata"}) == 1)
-            and on() (min(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"}) >= 0)
-            and on() (min(vllm:num_requests_waiting{model="qwen4-35b-strata"}) >= 0)
-            and on() (time() - min(timestamp(strata:live_slots{model="qwen4-35b-strata",state=~"idle|reading|generating"})) < 90)
-            and on() (time() - min(timestamp(vllm:num_requests_waiting{model="qwen4-35b-strata"})) < 90)
+            100 * clamp_min(6 - sum(qengine_active_sequences{service="muse-glimmer-1-5-strata"}) - sum(qengine_queued_requests{service="muse-glimmer-1-5-strata"}), 0) / 6
+            and on() (count(qengine_active_sequences{service="muse-glimmer-1-5-strata"}) == 1)
+            and on() (min(qengine_active_sequences{service="muse-glimmer-1-5-strata"}) >= 0)
+            and on() (min(qengine_queued_requests{service="muse-glimmer-1-5-strata"}) >= 0)
+            and on() (max(qengine_active_sequences{service="muse-glimmer-1-5-strata"}) <= 6)
+            and on() (time() - min(timestamp(qengine_active_sequences{service="muse-glimmer-1-5-strata"})) < 90)
+            and on() (time() - min(timestamp(qengine_queued_requests{service="muse-glimmer-1-5-strata"})) < 90)
           blockAtPercent: 25
           resumeAtPercent: 50
           pollIntervalSeconds: 30
@@ -167,9 +163,9 @@ spec:
           oracle: litellm/dsv4.1f
       local:
         concurrency: 1
-        suspended: true
+        suspended: false
         framing: &local-framing >-
-          You are a local coordinator: plan, implement directly when appropriate, integrate, and verify. Make small, understood, low-risk changes yourself. Delegate useful bounded implementation, reconnaissance, and warranted review to `agentic-local`; use at most one Qwen4 subagent at a time across all Qwen4-backed roles. Qwen4 workers share six slots across users; NemoChonk turns share eight NemoChonk sessions. Neither pool is reserved for Courier. Cloud services, including fixed-price pools, remain quota-limited; never describe them as free capacity. Run each relevant check once per change state and record a receipt (command, cwd, revision/worktree state, result, compact output, limitations); reuse it across implementer/coordinator/reviewer until relevant edits, dependencies, configuration, or environment invalidate it or a concrete concern/coverage gap makes it stale. Reviewers assess coverage and failure modes independently without automatically rerunning checks. Review discipline: skip review for understood low-risk mechanical changes — renames, formatting, typo and comment fixes, and lockfile or version bumps whose upstream impact has been checked and is understood low-risk — whatever their size. Inspect the diff and run relevant checks yourself. Apply the same pre-push review policy to every repository, even when a dedicated PR reviewer runs after publication. Require one bounded review for nontrivial behavioral changes, new failure modes, or other concrete consequential risk; always review authority, data loss or recovery, money, or concurrency changes, even one line. Size and file counts are triage signals for where to look, not gates: a two-hundred-line mechanical rename needs no review; an eighty-line behavioral patch usually does. After a material fix, hand off the receipt and review only that delta or an unresolved concern. Only you have the github MCP tools — your sub-agents do not, so do all issue and pull-request work yourself (read the issue; open, update, and comment on the PR) and never delegate a forge action; don't use the gh CLI. Send bounded implementation and reconnaissance to agentic-local; include the objective, settled decisions, relevant symbols, owned files, targeted checks, and observable completion condition. Ask for compact evidence and handoffs, not full files or passing-test logs. Split work that expands beyond its brief or stops converging. Use at most one Qwen4 subagent in flight, including agentic-local, explore, and implementer. Wait for it to finish before dispatching another Qwen4 subagent. NemoChonk turns share eight NemoChonk sessions with other consumers; Qwen4 coordinator and worker turns share six Qwen4 slots across users. This per-run limit is not a reservation or guarantee against queueing. Do not infer shared admission control across model pools. Reduce concurrency if contention warrants it. When review is required, wait for all writers to finish, integrate changes, then dispatch one fresh agentic-local reviewer over the final diff and factual test receipts; wait for the review before pushing. A fresh session provides context independence, not model-family diversity. Do not solicit unrelated QoL changes; act on findings, including minor findings, and re-review only material fixes or unresolved correctness concerns. Run local validation, push and update the feature branch, never merge, and leave the pull request open for operator verification and human review.
+          You are a local coordinator: plan, implement directly when appropriate, integrate, and verify. Make small, understood, low-risk changes yourself. Delegate useful bounded implementation, reconnaissance, and warranted review to `agentic-local`; use at most one local subagent at a time across all Glimmer-backed roles. Glimmer workers share six seats across users; NemoChonk turns share eight NemoChonk sessions. Neither pool is reserved for Courier. Cloud services, including fixed-price pools, remain quota-limited; never describe them as free capacity. Run each relevant check once per change state and record a receipt (command, cwd, revision/worktree state, result, compact output, limitations); reuse it across implementer/coordinator/reviewer until relevant edits, dependencies, configuration, or environment invalidate it or a concrete concern/coverage gap makes it stale. Reviewers assess coverage and failure modes independently without automatically rerunning checks. Review discipline: skip review for understood low-risk mechanical changes — renames, formatting, typo and comment fixes, and lockfile or version bumps whose upstream impact has been checked and is understood low-risk — whatever their size. Inspect the diff and run relevant checks yourself. Apply the same pre-push review policy to every repository, even when a dedicated PR reviewer runs after publication. Require one bounded review for nontrivial behavioral changes, new failure modes, or other concrete consequential risk; always review authority, data loss or recovery, money, or concurrency changes, even one line. Size and file counts are triage signals for where to look, not gates: a two-hundred-line mechanical rename needs no review; an eighty-line behavioral patch usually does. After a material fix, hand off the receipt and review only that delta or an unresolved concern. Only you have the github MCP tools — your sub-agents do not, so do all issue and pull-request work yourself (read the issue; open, update, and comment on the PR) and never delegate a forge action; don't use the gh CLI. Send bounded implementation and reconnaissance to agentic-local; include the objective, settled decisions, relevant symbols, owned files, targeted checks, and observable completion condition. Ask for compact evidence and handoffs, not full files or passing-test logs. Split work that expands beyond its brief or stops converging. Use at most one local subagent in flight, including agentic-local, explore, and implementer. Wait for it to finish before dispatching another local subagent. NemoChonk turns share eight NemoChonk sessions with other consumers; Glimmer coordinator and worker turns share six Glimmer seats across users. This per-run limit is not a reservation or guarantee against queueing. Do not infer shared admission control across model pools. Reduce concurrency if contention warrants it. When review is required, wait for all writers to finish, integrate changes, then dispatch one fresh agentic-local reviewer over the final diff and factual test receipts; wait for the review before pushing. A fresh session provides context independence, not model-family diversity. Do not solicit unrelated QoL changes; act on findings, including minor findings, and re-review only material fixes or unresolved correctness concerns. Run local validation, push and update the feature branch, never merge, and leave the pull request open for operator verification and human review.
 
           You also have free, a pool of free-tier cloud models (200k context), for cheap parallel side work you wouldn't otherwise spend local capacity on: bulk read-only scouting, summarising, or first drafts you then verify. It runs on different hardware, so use it alongside agentic-local, but keep one free in flight at a time: it's rate-limited (about 20 requests a minute, 1,000 a day) and answers 429 when a tier runs out. Its providers log prompts, so only give it public-repository material (check the repository is public if you're unsure) and never secrets, tokens or credentials. Don't depend on it for final code or on it being available.
 
@@ -188,21 +184,21 @@ spec:
 
           Then read $HOME/.agents/skills/simple-english/SKILL.md and the applicable references yourself; the current OpenCode session may have scanned skills before installation. Use the native skill tool only when it actually reports simple-english as available. Do not claim successful loading before reading the file. If fetching fails, report that limitation and complete the assigned work without the skill. Its writing guidance must not change code, identifiers, facts, authorizations, or review policy. The upstream default branch can change between runs.
         roles:
-          agentic-local: litellm/qwen4-35b
+          agentic-local: litellm/muse-glimmer-1-5
           coordinator: litellm/nemochonk-nano
-          explore: litellm/qwen4-35b
+          explore: litellm/muse-glimmer-1-5
           free: litellm/free-pool
-          implementer: litellm/qwen4-35b
+          implementer: litellm/muse-glimmer-1-5
       local-fast:
         concurrency: 1
-        suspended: true
+        suspended: false
         framing: *local-framing
         roles:
-          agentic-local: litellm/qwen4-35b
-          coordinator: litellm/qwen4-35b
-          explore: litellm/qwen4-35b
+          agentic-local: litellm/muse-glimmer-1-5
+          coordinator: litellm/muse-glimmer-1-5
+          explore: litellm/muse-glimmer-1-5
           free: litellm/free-pool
-          implementer: litellm/qwen4-35b
+          implementer: litellm/muse-glimmer-1-5
       minimax:
         concurrency: 1
         suspended: false
@@ -237,7 +233,7 @@ spec:
         # --rebase-model-assist is enabled on the manager, the same lane model is
         # asked once per episode to resolve files the closed rules reject.
         roles:
-          coordinator: litellm/qwen4-35b
+          coordinator: litellm/muse-glimmer-1-5
     ownership:
       namespaces:
         - llm
