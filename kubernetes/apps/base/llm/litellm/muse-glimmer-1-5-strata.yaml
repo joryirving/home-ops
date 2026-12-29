@@ -94,7 +94,9 @@ spec:
     memoryLimit: 64Gi
   rolloutPolicy:
     idleTimeoutSeconds: 86400
-    waitForIdle: true
+    # QEngine serves Prometheus metrics on 9393, which the path-only idle
+    # probe cannot reach; swaps are operator-coordinated instead.
+    waitForIdle: false
   runtime: generic
   skipModelInit: true
   tolerations:
