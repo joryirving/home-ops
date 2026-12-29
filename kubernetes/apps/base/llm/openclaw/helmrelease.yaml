@@ -43,6 +43,12 @@ spec:
                 cp /tmp/openclaw.json /home/node/.openclaw/openclaw.json
                 chown 1000:100 /home/node/.openclaw/openclaw.json
                 chmod 600 /home/node/.openclaw/openclaw.json
+                for workspace in workspace workspace-saffron; do
+                  dir="/home/node/.openclaw/$workspace/skills/cluster-ops"
+                  mkdir -p "$dir"
+                  cp /tmp/cluster-ops.md "$dir/SKILL.md"
+                  chmod 644 "$dir/SKILL.md"
+                done
           plugins:
             image: &openclawImage
               repository: ghcr.io/openclaw/openclaw
@@ -334,6 +340,8 @@ spec:
                 readOnly: true
                 subPath: technical-memory.md
             init:
+              - path: /tmp/cluster-ops.md
+                subPath: cluster-ops.md
               - path: /tmp/openclaw.json
                 subPath: openclaw.json
       bin-day-webhook:
@@ -397,38 +405,59 @@ spec:
             stackchan:
               - path: /tmp
     rbac:
+      bindings:
+        openclaw-cluster-ops:
+          roleRef:
+            identifier: openclaw-cluster-ops
+          subjects:
+            - identifier: openclaw
+              serviceAccount: openclaw
+          type: ClusterRoleBinding
+        openclaw-logs:
+          roleRef:
+            identifier: openclaw-logs
+          subjects:
+            - identifier: openclaw
+              namespace: llm
+              serviceAccount: openclaw
+          type: RoleBinding
       roles:
-        openclaw-pod-delete-cluster-wide:
-          type: ClusterRole
+        openclaw-cluster-ops:
           rules:
             - apiGroups: [""]
-              resources: ["pods"]
-              verbs: ["delete"]
-        openclaw-exec-deploy-llm:
-          type: Role
-          rules:
+              resources: ["events", "namespaces", "nodes", "persistentvolumeclaims", "pods", "services"]
+              verbs: &read ["get", "list", "watch"]
             - apiGroups: [""]
-              resources: ["pods/exec"]
+              resources: ["pods/eviction"]
               verbs: ["create"]
             - apiGroups: ["apps"]
-              resources: ["deployments"]
-              verbs: ["patch", "update"]
-      bindings:
-        openclaw-pod-delete-cluster-wide:
-          type: ClusterRoleBinding
-          roleRef:
-            identifier: openclaw-pod-delete-cluster-wide
-          subjects:
-            - identifier: openclaw
-              serviceAccount: openclaw
-        openclaw-exec-deploy-llm:
-          type: RoleBinding
-          roleRef:
-            identifier: openclaw-exec-deploy-llm
-          subjects:
-            - identifier: openclaw
-              serviceAccount: openclaw
-              namespace: llm
+              resources: ["daemonsets", "deployments", "replicasets", "statefulsets"]
+              verbs: *read
+            - apiGroups: ["batch"]
+              resources: ["cronjobs", "jobs"]
+              verbs: *read
+            - apiGroups: ["events.k8s.io"]
+              resources: ["events"]
+              verbs: *read
+            - apiGroups: ["helm.toolkit.fluxcd.io"]
+              resources: ["helmreleases"]
+              verbs: *read
+            - apiGroups: ["kustomize.toolkit.fluxcd.io"]
+              resources: ["kustomizations"]
+              verbs: *read
+            - apiGroups: ["metrics.k8s.io"]
+              resources: ["nodes", "pods"]
+              verbs: ["get", "list"]
+            - apiGroups: ["policy"]
+              resources: ["poddisruptionbudgets"]
+              verbs: *read
+          type: ClusterRole
+        openclaw-logs:
+          rules:
+            - apiGroups: [""]
+              resources: ["pods/log"]
+              verbs: ["get"]
+          type: Role
     route:
       app:
         hostnames: ["miso.jory.dev"]
