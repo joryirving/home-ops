@@ -43,12 +43,6 @@ spec:
                 cp /tmp/openclaw.json /home/node/.openclaw/openclaw.json
                 chown 1000:100 /home/node/.openclaw/openclaw.json
                 chmod 600 /home/node/.openclaw/openclaw.json
-                for workspace in workspace workspace-saffron; do
-                  dir="/home/node/.openclaw/$workspace/skills/cluster-ops"
-                  mkdir -p "$dir"
-                  cp /tmp/cluster-ops.md "$dir/SKILL.md"
-                  chmod 644 "$dir/SKILL.md"
-                done
           plugins:
             image: &openclawImage
               repository: ghcr.io/openclaw/openclaw
@@ -340,8 +334,6 @@ spec:
                 readOnly: true
                 subPath: technical-memory.md
             init:
-              - path: /tmp/cluster-ops.md
-                subPath: cluster-ops.md
               - path: /tmp/openclaw.json
                 subPath: openclaw.json
       bin-day-webhook:
