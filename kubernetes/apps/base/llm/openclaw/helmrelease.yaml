@@ -59,14 +59,7 @@ spec:
         containers:
           app:
             image: *openclawImage
-            command:
-              - /bin/sh
-              - -c
-              - |
-                if [ -f "$HOME/.openclaw/workspace/image-ui/app.py" ]; then
-                  cd "$HOME/.openclaw/workspace/image-ui" && python3 app.py &
-                fi
-                exec node dist/index.js gateway
+            command: [node, dist/index.js, gateway]
             env:
               OPENCLAW_LOG_LEVEL: debug
               OPENCLAW_CONFIG_READONLY: "1"
