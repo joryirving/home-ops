@@ -10,8 +10,8 @@ class EconomyRouter(CustomLogger):
     LOCAL_MODEL = "openai/muse-glimmer-1-5"
     SEATS = 6
     PROMETHEUS = "http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query"
-    ACTIVE_Q = 'qengine_active_sequences{service="muse-glimmer-1-5-strata"}'
-    QUEUED_Q = 'qengine_queued_requests{service="muse-glimmer-1-5-strata"}'
+    ACTIVE_Q = 'qengine_active_sequences{service="muse-glimmer-1-5"}'
+    QUEUED_Q = 'qengine_queued_requests{service="muse-glimmer-1-5"}'
 
     async def async_filter_deployments(self, model, healthy_deployments, **kwargs):
         if model != "economy-pool":
