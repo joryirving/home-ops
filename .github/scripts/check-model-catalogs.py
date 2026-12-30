@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when a client model catalog names a model litellm does not serve.
+"""Check client references, token budgets and advertised input modalities.
 
 The served set is the union of two things, and using either alone is wrong:
 
@@ -16,6 +16,7 @@ Ready, so the check cannot invent a stale reference.
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -48,12 +49,19 @@ def docs(path: Path, strict: bool = False):
     yield from (d for d in loaded if isinstance(d, dict))
 
 
-def served() -> set[str]:
-    names = set()
-    for path in (LLM / "litellm/models").glob("*.yaml"):
-        for doc in docs(path, strict=True):
+def catalog() -> dict[str, list[dict]]:
+    groups = {}
+    directory = LLM / "litellm/models"
+    for resource in next(docs(directory / "kustomization.yaml", strict=True))["resources"]:
+        for doc in docs(directory / resource, strict=True):
             if doc.get("kind") == "LiteLLMModel":
-                names.add(doc["spec"]["modelName"])
+                spec = doc["spec"]
+                groups.setdefault(spec["modelName"], []).append(spec)
+    return groups
+
+
+def served(groups: dict) -> set[str]:
+    names = set(groups)
     for path in (ROOT / "kubernetes").rglob("*.yaml"):
         for doc in docs(path):
             if doc.get("kind") == "InferenceService":
@@ -79,31 +87,98 @@ def refs_from_virtualkeys() -> list[tuple[str, str]]:
     return out
 
 
-# Each configmap embeds a client's own config as a string, so the references are
-# matched textually rather than parsed.
-EMBEDDED = [
-    # Model entries are single-line and carry contextWindow; agent definitions
-    # spread `id:` over several lines and would otherwise match.
-    ("openclaw", LLM / "openclaw/configmap.yaml", r'^\s*\{ id: "([^"]+)".*contextWindow'),
-]
+def client_limits():
+    # OpenClaw embeds one JSON5 model per line, separate from its agent definitions.
+    config = next(docs(LLM / "openclaw/configmap.yaml", strict=True))["data"]["openclaw.json"]
+    rows = re.findall(r'^\s*\{ id: "([^"]+)"(.*contextWindow:.*)$', config, re.MULTILINE)
+    if not rows:
+        raise ValueError("no OpenClaw models found")
+    for name, row in rows:
+        limits = dict(re.findall(r'(contextWindow|maxTokens):\s*(\d+)', row))
+        media = re.search(r'input:\s*\[([^]]*)\]', row)
+        if not media:
+            raise ValueError(f"{name}: missing OpenClaw input modalities")
+        yield "OpenClaw", name, int(limits["contextWindow"]), int(limits["maxTokens"]), None, media[1]
+
+    courier = next(d for d in docs(LLM / "courier/externalsecret.yaml", strict=True)
+                   if d["metadata"]["name"] == "courier-executor")
+    data = courier["spec"]["target"]["template"]["data"]
+    for provider in json.loads(data["OPENCODE_CONFIG_CONTENT"])["provider"].values():
+        for name, model in provider["models"].items():
+            budget = model["limit"]
+            yield "Courier", name, budget["context"], budget["output"], budget.get("input"), ""
+
+    dispatch = next(docs(LLM / "dispatch/helmrelease.yaml", strict=True))
+    env = dispatch["spec"]["values"]["controllers"]["main"]["containers"]["main"]["env"]
+    cap = env["DISPATCH_GROOMER_MODEL_CONTEXT_TOKENS"]
+    yield "Dispatch", env["DISPATCH_GROOMER_MODEL"], cap, 0, cap, ""
+
+
+def engine_limits():
+    for path in (LLM / "litellm").glob("*.yaml"):
+        for doc in docs(path):
+            if doc.get("kind") != "InferenceService":
+                continue
+            spec = doc["spec"]
+            args = " ".join(spec.get("command", []) + spec.get("args", []))
+            for env in spec.get("env", []):
+                if env["name"] == "QE_EXTRA_ARGS":
+                    args += " " + env["value"]
+            limits = {int(n) for n in re.findall(r'--(?:max-ctx|context)\s+(\d+)', args)}
+            if spec.get("contextSize"):
+                limits.add(spec["contextSize"])
+            name = doc["metadata"]["name"]
+            if len(limits) > 1:
+                raise ValueError(f"{name}: conflicting engine limits {limits}")
+            if limits:
+                yield name, limits.pop()
+
+
+def budget_errors(groups: dict, clients: list):
+    engines = dict(engine_limits())
+    for name, deployments in groups.items():
+        for spec in deployments:
+            info = spec["info"]
+            host = spec["params"].get("apiBase", "").split("://")[-1].split(".")[0]
+            if info.get("mode") == "chat" and host in engines and info.get("maxTokens") != engines[host]:
+                yield f"{name}: maxTokens must match {host} context {engines[host]}"
+            if "maxTokens" in info and info["maxInputTokens"] + info["maxOutputTokens"] > info["maxTokens"]:
+                yield f"{name}: input plus output exceeds total context"
+
+    for client, name, context, output, explicit_input, media in clients:
+        if name not in groups:
+            yield f"{client} {name}: missing LiteLLM budget"
+        # A request can land on any deployment, not just the first listed row.
+        for spec in groups.get(name, []):
+            info = spec["info"]
+            label = f'{client} {name} via {spec["params"]["model"]}'
+            input_cap = info["maxInputTokens"]
+            total = info.get("maxTokens", input_cap)
+            if not 0 < context <= total or not 0 <= output <= min(context, info["maxOutputTokens"]):
+                yield f"{label}: context/output {context}/{output} exceeds {total}/{info['maxOutputTokens']}"
+            requested = context - output if explicit_input is None else explicit_input
+            if not 0 < requested <= input_cap or requested + output > context:
+                yield f"{label}: input {requested} exceeds input or context budget"
+            if '"image"' in media and not info.get("supportsVision"):
+                yield f"{label}: vision not advertised"
+            if '"video"' in media and not info.get("extra", {}).get("supports_video_input"):
+                yield f"{label}: video not advertised"
 
 
 def main() -> int:
-    names = served()
+    groups = catalog()
+    names = served(groups)
     if not names:
         print("no model definitions found -- has the layout moved?", file=sys.stderr)
         return 2
 
     refs = refs_from_virtualkeys()
-    for label, path, pattern in EMBEDDED:
-        if not path.exists():
-            print(f"{label}: {path} is missing -- has the layout moved?", file=sys.stderr)
-            return 2
-        found = [m.group(1) for m in re.finditer(pattern, path.read_text(), re.MULTILINE)]
-        if not found:
-            print(f"{label}: matched no models -- has its config format changed?", file=sys.stderr)
-            return 2
-        refs.extend((label, ref) for ref in found)
+    clients = list(client_limits())
+    refs.extend((client, name) for client, name, *_ in clients)
+    errors = list(budget_errors(groups, clients))
+    if errors:
+        print(*errors, sep="\n", file=sys.stderr)
+        return 1
 
     stale = sorted({(where, ref) for where, ref in refs if not known(ref, names)})
     if stale:
