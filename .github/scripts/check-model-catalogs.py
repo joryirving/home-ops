@@ -87,10 +87,10 @@ def refs_from_virtualkeys() -> list[tuple[str, str]]:
     return out
 
 
-def client_limits():
+def client_limits(groups):
     # OpenClaw embeds one JSON5 model per line, separate from its agent definitions.
     config = next(docs(LLM / "openclaw/configmap.yaml", strict=True))["data"]["openclaw.json"]
-    rows = re.findall(r'^\s*\{ id: "([^"]+)"(.*contextWindow:.*)$', config, re.MULTILINE)
+    rows = re.findall(r'^\s*\{ id: "([^"]+)"(.*cost:.*)$', config, re.MULTILINE)
     if not rows:
         raise ValueError("no OpenClaw models found")
     for name, row in rows:
@@ -98,7 +98,15 @@ def client_limits():
         media = re.search(r'input:\s*\[([^]]*)\]', row)
         if not media:
             raise ValueError(f"{name}: missing OpenClaw input modalities")
-        yield "OpenClaw", name, int(limits["contextWindow"]), int(limits["maxTokens"]), None, media[1]
+        if name.endswith("-pool") or name.startswith("MiniMax-"):
+            yield "OpenClaw", name, int(limits["contextWindow"]), int(limits["maxTokens"]), None, media[1]
+            continue
+        # LiteLLM advertises group maxima. Check those against every deployment.
+        infos = [spec["info"] for spec in groups.get(name, [])]
+        context = max((info["maxInputTokens"] for info in infos), default=0)
+        output = max((info["maxOutputTokens"] for info in infos), default=0)
+        yield "OpenClaw", name, context, min(output, int(limits.get("maxTokens", output))), None, media[1]
+        yield "OpenClaw fallback", name, 131072, 8192, None, media[1]
 
     courier = next(d for d in docs(LLM / "courier/externalsecret.yaml", strict=True)
                    if d["metadata"]["name"] == "courier-executor")
@@ -173,7 +181,7 @@ def main() -> int:
         return 2
 
     refs = refs_from_virtualkeys()
-    clients = list(client_limits())
+    clients = list(client_limits(groups))
     refs.extend((client, name) for client, name, *_ in clients)
     errors = list(budget_errors(groups, clients))
     if errors:
