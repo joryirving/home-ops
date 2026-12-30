@@ -20,7 +20,6 @@ data:
     {
       agents: {
         defaults: {
-          voiceModel: "kokoro/af_heart",
           utilityModel: "litellm/qwen4-35b-slow",
           decisionModel: "typesafe/decision",
           experimental: { decisionAssistance: true },
@@ -28,7 +27,7 @@ data:
           bootstrapMaxChars: 16384,
           bootstrapTotalMaxChars: 49152,
           thinkingDefault: "adaptive",
-          timeoutSeconds: 1800,
+          timeoutSeconds: 3600,
           model: {
             primary: "minimax/MiniMax-M3.1-Flash",
             fallbacks: [
@@ -75,7 +74,6 @@ data:
               "minimax/MiniMax-M3.1-Flash",
               "minimax/MiniMax-M4",
               "litellm/nemochonk-nano",
-              "litellm/muse-glimmer-1-5",
               "litellm/muse-glimmer-1-5",
               "litellm/qwen4-35b-slow",
               "litellm/dsv4.1f",
@@ -170,7 +168,7 @@ data:
             workspace: "/home/node/.openclaw/workspace-sage",
             agentDir: "/home/node/.openclaw/agents/sage/agent",
             tools: { allow: ["decision_evaluate", "message", "web_fetch", "web_search", "view_image", "chart_generate", "youtube_tldw", "reddit_thread", "facebook_listing", "sage_runtime_status", "sage_office_temperature", "sage_reference_remember", "sage_selfie", "skill_workshop", "skill_library", "memory_recall", "memory_list"] },
-            thinkingDefault: "off", // Sage stays non-thinking; qwen4-35b is a reasoning model but runs with thinking off here.
+            thinkingDefault: "off",
             model: {
               primary: "litellm/muse-glimmer-1-5",
               fallbacks: [
@@ -242,13 +240,13 @@ data:
             baseUrl: "http://litellm.llm:4000/v1",
             apiKey: "$${LITELLM_API_KEY}",
             api: "openai-completions",
-            timeoutSeconds: 1800,
+            timeoutSeconds: 3300,
             models: [
               { id: "kimi-k2.8", name: "Kimi K2.8 Preview", reasoning: true, input: ["text", "image"], cost: { input: 0.95, output: 4, cacheRead: 0.19, cacheWrite: 0.95 }, contextWindow: 1048576, maxTokens: 32768, compat: { supportsUsageInStreaming: true } },
               { id: "kimi-k3.1", name: "Kimi K3.1 Pro", reasoning: true, input: ["text", "image"], cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3 }, contextWindow: 262144, maxTokens: 131072, compat: { supportsUsageInStreaming: true } },
               { id: "nemochonk-nano", name: "NemoChonk Nano UD-Q4_K_XL", reasoning: true, input: ["text", "image"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 1029120, maxTokens: 16384, compat: { supportsUsageInStreaming: true } },
               { id: "qwen4-35b", name: "Qwen4 35B UD-IQ4_XS", reasoning: true, input: ["text", "image"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 376832, maxTokens: 16384, compat: { supportsUsageInStreaming: true } },
-              { id: "muse-glimmer-1-5", name: "Muse Glimmer 1.5 30B (QEngine INT4)", reasoning: true, input: ["text", "image"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 507904, maxTokens: 16384, compat: { supportsUsageInStreaming: true } },
+              { id: "muse-glimmer-1-5", name: "Muse Glimmer 1.5 30B (QEngine INT4)", reasoning: true, input: ["text", "image", "video"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 507904, maxTokens: 16384, compat: { supportsUsageInStreaming: true } },
               { id: "qwen4-35b-slow", name: "Qwen4 35B Layla (batch)", reasoning: true, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 262144, maxTokens: 16384, compat: { supportsUsageInStreaming: true } },
               { id: "dsv4.1f", name: "DeepSeek V4.1 Flash", reasoning: true, input: ["text", "image"], cost: { input: 0.32664, output: 1.30656, cacheRead: 0.032664, cacheWrite: 0 }, contextWindow: 1000000, maxTokens: 131072, compat: { supportsUsageInStreaming: true } },
               { id: "glm-5.3-flash", name: "Z.Ai GLM 5.3 Flash", reasoning: true, input: ["text", "image"], cost: { input: 0.15, output: 0.5, cacheRead: 0.03, cacheWrite: 0.15 }, contextWindow: 1000000, maxTokens: 131072, compat: { supportsUsageInStreaming: true } },
@@ -412,19 +410,14 @@ data:
             hooks: {
               allowConversationAccess: true,
             },
-            llm: { allowModelOverride: true, allowedModels: [ "litellm/nemochonk-nano", "litellm/muse-glimmer-1-5", "litellm/muse-glimmer-1-5", "litellm/qwen4-35b-slow" ], },
-            subagent: { allowModelOverride: true, allowedModels: [ "litellm/nemochonk-nano", "litellm/muse-glimmer-1-5", "litellm/muse-glimmer-1-5", "litellm/qwen4-35b-slow" ], },
+            llm: { allowModelOverride: true, allowedModels: [ "litellm/nemochonk-nano", "litellm/muse-glimmer-1-5", "litellm/qwen4-35b-slow" ], },
+            subagent: { allowModelOverride: true, allowedModels: [ "litellm/nemochonk-nano", "litellm/muse-glimmer-1-5", "litellm/qwen4-35b-slow" ], },
             config: {
               contextThreshold: 0.75,
               contextThresholdOverrides: [
                 {
                   name: "nemochonk-nano-family-safe",
                   match: { model: "litellm/nemochonk-nano" },
-                  contextThreshold: 0.50,
-                },
-                {
-                  name: "qwen4-family-safe",
-                  match: { model: "litellm/muse-glimmer-1-5" },
                   contextThreshold: 0.50,
                 },
                 {
@@ -538,7 +531,7 @@ data:
         },
       },
       session: {
-        dmScope: "main",
+        dmScope: "per-account-channel-peer",
         reset: {
           mode: "idle",
           idleMinutes: 1440,
