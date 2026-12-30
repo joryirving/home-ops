@@ -61,7 +61,7 @@ spec:
             image: *openclawImage
             command: [node, dist/index.js, gateway]
             env:
-              OPENCLAW_LOG_LEVEL: debug
+              OPENCLAW_LOG_LEVEL: info
               OPENCLAW_CONFIG_READONLY: "1"
               MEMINI_INJECT_RECALL_MIN_SCORE: "0.85"
               MEMINI_INJECT_LABELS: "tier,age"
@@ -86,6 +86,17 @@ spec:
             envFrom:
               - secretRef:
                   name: openclaw
+            probes:
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /readyz
+                    port: *port
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
             resources:
               requests:
                 cpu: 1
