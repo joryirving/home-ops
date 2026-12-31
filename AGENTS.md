@@ -86,6 +86,7 @@ Run `python3 scripts/artifact-generators.py --generate` after you add or remove 
 
 - **Add app**: Create base manifests in `kubernetes/apps/base/<namespace>/<app>/`, then an `<app>.yaml` overlay in each target cluster. List it in `kustomization.yaml` and regenerate the inventories
 - **Update app**: Merge renovate PR or manually edit and push
+- **Model catalogs**: After changing LiteLLM deployments, pool membership, proxy fallbacks, or Courier's model allowlist, run `python3 .github/scripts/check-model-catalogs.py --generate`. Include the generated Courier and OpenClaw changes in the same commit. CI rejects stale catalogs.
 - **Flux webhook**: Every push to this repo is webhooked into Flux and reconciles automatically. Do not run force reconciles (`task kubernetes:reconcile`, `flux reconcile`) after pushing — just wait for the webhook.
 - **Troubleshoot**: Check `flux get all -n <namespace>`, `kubectl get events --sort-by=.lastTimestamp`
 - **Scripts**: `hack/` contains operational scripts. See `hack/README.md` for the full list and usage.
