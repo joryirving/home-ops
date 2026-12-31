@@ -4,87 +4,122 @@ kind: Model
 metadata:
   name: decision
 spec:
-  source: hf://ggml-org/vllm-d3-mini-GGUF
-  sourceSecretRef:
-    name: huggingface
   files:
     - vllm-d3-mini-Q4_K_M.gguf
   format: gguf
-  quantization: Q4_K_M
   hardware:
     accelerator: intel
+    gpu:
+      enabled: true
+      resourceClaims:
+        - name: gpu
+          resourceClaimTemplateName: llama-intel-gpu
+      vendor: intel
+  quantization: Q4_K_M
+  source: hf://ggml-org/vllm-d3-mini-GGUF
+  sourceSecretRef:
+    name: huggingface
 ---
 apiVersion: inference.llmkube.dev/v1alpha1
 kind: InferenceService
 metadata:
   name: decision
 spec:
-  modelRef: decision
-  runtime: llamacpp
-  image: ghcr.io/ggml-org/llama.cpp:server-vulkan@sha256:345ccf292e45e754cf733ddfc62112b6708473685155cad45be4620a4de173b8
+  batchSize: 16384
+  contextSize: 16384
+  endpoint:
+    port: 8080
+    type: ClusterIP
+  env:
+    - name: HOME
+      value: /tmp
+    - name: MALLOC_ARENA_MAX
+      value: "2"
+    - name: VK_DRIVER_FILES
+      value: /usr/share/vulkan/icd.d/intel_icd.json
   extraArgs:
+    - --act-type
+    - bf16
+    - --cache-type-k
+    - q8_0
+    - --cache-type-v
+    - q8_0
     - --cont-batching
+    # Without an explicit device llama.cpp accepts a missing GPU and runs on CPU.
+    - --device
+    - Vulkan0
+    - --fit
+    - "off"
     - --flash-attn
     - "on"
     - --load-mode
     - mmap
     - --n-gpu-layers
     - "99"
-    # Keep CPU threads bounded while the GPU handles model layers.
+    # Layer offload alone leaves the input embedding table on the CPU.
+    - --override-tensor
+    - ^token_embd[.]weight$=Vulkan0
     - --threads
     - "4"
     - --threads-batch
     - "4"
-  contextSize: 16384
-  parallelSlots: 2
-  batchSize: 16384
-  uBatchSize: 8192
-  rolloutPolicy:
-    waitForIdle: true
-    idleTimeoutSeconds: 86400
-  replicas: 1
-  priority: normal
-  nodeSelector:
-    topology.kubernetes.io/gpus: intel
-  tolerations:
-    - key: llm-workload
-      operator: Exists
-      effect: NoSchedule
-  resources:
-    cpu: "4"
-    memory: 6Gi
-    memoryLimit: 8Gi
+  extraVolumeMounts:
+    - mountPath: /tmp
+      name: tmp
+  extraVolumes:
+    - emptyDir:
+        sizeLimit: 64Mi
+      name: tmp
+  image: ghcr.io/ggml-org/llama.cpp:server-vulkan@sha256:345ccf292e45e754cf733ddfc62112b6708473685155cad45be4620a4de173b8
   modelCache:
     claimName: llmkube-layla-cache
-  extraVolumes:
-    - name: render
-      hostPath:
-        path: /dev/dri/renderD128
-        type: CharDevice
-  extraVolumeMounts:
-    - name: render
-      mountPath: /dev/dri/renderD128
-  endpoint:
-    port: 8080
-    type: ClusterIP
+  modelRef: decision
+  nodeSelector:
+    kubernetes.io/hostname: layla
+    topology.kubernetes.io/gpus: intel
+  parallelSlots: 2
+  priority: normal
   probeOverrides:
-    startup:
-      httpGet:
-        path: /health
-        port: 8080
-      periodSeconds: 10
-      failureThreshold: 360
     liveness:
+      failureThreshold: 6
       httpGet:
         path: /health
         port: 8080
       initialDelaySeconds: 30
       periodSeconds: 30
-      failureThreshold: 6
     readiness:
+      failureThreshold: 6
       httpGet:
         path: /health
         port: 8080
       initialDelaySeconds: 20
       periodSeconds: 10
-      failureThreshold: 6
+    startup:
+      failureThreshold: 360
+      httpGet:
+        path: /health
+        port: 8080
+      periodSeconds: 10
+  replicas: 1
+  resources:
+    cpu: "4"
+    memory: 6Gi
+    memoryLimit: 8Gi
+  rolloutPolicy:
+    idleTimeoutSeconds: 86400
+    strategy: Recreate
+    waitForIdle: true
+  runtime: llamacpp
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 1000
+  tolerations:
+    - effect: NoSchedule
+      key: llm-workload
+      operator: Exists
+  # D3 cannot split a non-causal question across physical batches.
+  uBatchSize: 8192
