@@ -1,0 +1,81 @@
+---
+apiVersion: inference.llmkube.dev/v1alpha1
+kind: InferenceService
+metadata:
+  name: miso-tts
+spec:
+  args:
+    - --model_name
+    - miso-tts
+    - --model_path
+    - $(LLMKUBE_MODEL_DIR)
+    - --task
+    - text2speech
+    - --target_device
+    - GPU
+    - --rest_port
+    - "8000"
+    - --rest_workers
+    - "2"
+    - --grpc_bind_address
+    - 127.0.0.1
+  automountServiceAccountToken: false
+  containerPort: 8000
+  endpoint:
+    port: 8000
+    type: ClusterIP
+  env:
+    - name: HOME
+      value: /tmp
+    - name: OV_GENAI_QWEN_TTS_PERF
+      value: "1"
+  extraVolumeMounts:
+    - name: tmp
+      mountPath: /tmp
+  extraVolumes:
+    - name: tmp
+      emptyDir:
+        sizeLimit: 1Gi
+  image: docker.io/openvino/model_server:2026.5.0-gpu@sha256:9b750a5cc0cf23190830bdfb6b5ad07997b6cb69a42bf8d2e774cbaaa1d1588f
+  modelRef: miso-tts
+  nodeSelector:
+    kubernetes.io/hostname: layla
+  probeOverrides:
+    liveness:
+      failureThreshold: 6
+      httpGet:
+        path: /v2/health/live
+        port: 8000
+      periodSeconds: 30
+    readiness:
+      httpGet:
+        path: /v2/health/ready
+        port: 8000
+      periodSeconds: 10
+    startup:
+      failureThreshold: 60
+      httpGet:
+        path: /v2/health/ready
+        port: 8000
+      periodSeconds: 5
+  # Qualify the stock server on shared GPU memory before enabling it.
+  replicas: 0
+  resources:
+    cpu: "1"
+    memory: 3500Mi
+    memoryLimit: 4Gi
+  rolloutPolicy:
+    strategy: Recreate
+  runtime: generic
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 1000
+  stageModel: true
+  tolerations:
+    - effect: NoSchedule
+      key: llm-workload
+      operator: Exists
