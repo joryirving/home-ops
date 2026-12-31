@@ -189,11 +189,13 @@ data:
         timeoutMs: 120000, // schema max; see comment above
         providers: {
           openai: {
-            baseUrl: "http://bluetts.llm:8000/v1",
+            baseUrl: "http://miso-tts.llm.svc.cluster.local:8000/v1",
             apiKey: "not-required",
-            model: "bluev3",
-            speakerVoice: "mia",
-            responseFormat: "opus",
+            model: "miso-tts",
+            instructions: "${MISO_VOICE}",
+            // VoiceDesign rejects the default named voice.
+            extraBody: { language: "English", voice: null },
+            responseFormat: "wav",
           },
           elevenlabs: {
             apiKey: "$${ELEVENLABS_API_KEY}",
