@@ -3,6 +3,7 @@ locals {
     ai             = { name = "AI" }
     downloads      = { name = "Downloads" }
     games          = { name = "Games" }
+    glimmer        = { name = "Glimmer Private" }
     grafana_admins = { name = "Grafana Admins" }
     home           = { name = "Home" }
     infrastructure = { name = "Infrastructure" }

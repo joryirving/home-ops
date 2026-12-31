@@ -1,0 +1,107 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: glimmer-private
+spec:
+  chart:
+    kind: OCIRepository
+    spec:
+      ref:
+        tag: 5.5.2
+      url: oci://ghcr.io/bjw-s-labs/helm/app-template
+  interval: 1h
+  dependsOn: []
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+    controllers:
+      glimmer-private:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image: &webui
+              repository: ghcr.io/open-webui/open-webui
+              tag: v0.14.3@sha256:49abb55aed2a250949a39c37078a997b8ab3df6a4dee1affc3e52f706349d076
+            env:
+              DEFAULT_MODELS: glimmer-private
+              ENABLE_CODE_EXECUTION: "false"
+              ENABLE_CODE_INTERPRETER: "false"
+              ENABLE_COMMUNITY_SHARING: "false"
+              ENABLE_IMAGE_GENERATION: "false"
+              ENABLE_INITIAL_ADMIN_SIGNUP: "false"
+              ENABLE_LOGIN_FORM: "false"
+              ENABLE_OAUTH_SIGNUP: "true"
+              ENABLE_OLLAMA_API: "false"
+              ENABLE_PASSWORD_AUTH: "false"
+              ENABLE_PERSISTENT_CONFIG: "false"
+              ENABLE_SIGNUP: "false"
+              ENABLE_VERSION_UPDATE_CHECK: "false"
+              ENABLE_WEB_SEARCH: "false"
+              OAUTH_PROVIDER_NAME: Authentik
+              OAUTH_SCOPES: openid email profile
+              OFFLINE_MODE: "true"
+              OPENAI_API_BASE_URL: http://127.0.0.1:8090/v1
+              OPENID_PROVIDER_URL: https://sso.jory.dev/application/o/glimmer-private/.well-known/openid-configuration
+              OPENID_REDIRECT_URI: https://glimmer.jory.dev/oauth/oidc/callback
+              SYSTEM_MODEL_EXTERNAL: glimmer-private
+              WEBUI_AUTH: "true"
+              WEBUI_AUTH_COOKIE_SECURE: "true"
+              WEBUI_SESSION_COOKIE_SECURE: "true"
+              WEBUI_URL: https://glimmer.jory.dev
+            envFrom:
+              - secretRef:
+                  name: glimmer-private
+            probes:
+              readiness:
+                enabled: true
+            resources:
+              requests:
+                cpu: 100m
+                memory: 1Gi
+          profile:
+            image: *webui
+            command: [python, -B, /profile/gateway.py]
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: [ALL]
+              readOnlyRootFilesystem: true
+              runAsNonRoot: true
+              runAsUser: 1000
+        strategy: Recreate
+    persistence:
+      data:
+        type: persistentVolumeClaim
+        accessMode: ReadWriteOnce
+        advancedMounts:
+          glimmer-private:
+            app:
+              - path: /app/backend/data
+        size: 5Gi
+        storageClass: ceph-block
+      profile:
+        type: configMap
+        advancedMounts:
+          glimmer-private:
+            profile:
+              - path: /profile
+                readOnly: true
+        name: glimmer-private-profile
+    route:
+      app:
+        hostnames: [glimmer.jory.dev]
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+    service:
+      app:
+        ports:
+          http:
+            port: 8080

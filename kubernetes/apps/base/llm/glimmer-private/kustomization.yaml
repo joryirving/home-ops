@@ -1,0 +1,15 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./externalsecret.yaml
+  - ./helmrelease.yaml
+  - ./networkpolicy.yaml
+configMapGenerator:
+  - name: glimmer-private-profile
+    files:
+      - gateway.py
+      - system.txt
+generatorOptions:
+  disableNameSuffixHash: true

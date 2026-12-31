@@ -4,6 +4,7 @@ locals {
     "Autobrr",
     "Dispatch",
     "ErsatzTV",
+    "Glimmer-Private",
     "Grafana",
     "Headlamp",
     "Hermes",
@@ -77,6 +78,15 @@ locals {
       icon_url          = "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/ersatztv.png"
       redirect_uri      = "https://tv.${var.CLUSTER_DOMAIN}/callback"
       launch_url        = "https://tv.${var.CLUSTER_DOMAIN}"
+      property_mappings = local.default_property_mappings
+    },
+    Glimmer-Private = {
+      client_id         = module.onepassword_application["Glimmer-Private"].fields["OAUTH_CLIENT_ID"]
+      client_secret     = module.onepassword_application["Glimmer-Private"].fields["OAUTH_CLIENT_SECRET"]
+      group             = "glimmer"
+      icon_url          = "https://raw.githubusercontent.com/open-webui/open-webui/refs/heads/main/static/favicon.png"
+      redirect_uri      = "https://glimmer.${var.CLUSTER_DOMAIN}/oauth/oidc/callback"
+      launch_url        = "https://glimmer.${var.CLUSTER_DOMAIN}/auth"
       property_mappings = local.default_property_mappings
     },
     Grafana = {
