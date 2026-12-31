@@ -57,7 +57,7 @@ spec:
     - --context
     - "262144"
     - --expert-cache
-    - "6144"
+    - "10240"
   containerPort: 8080
   contextSize: 262144
   endpoint:
@@ -80,6 +80,9 @@ spec:
       value: auto
     - name: XESTRATA_REFILL_ASYNC
       value: "3"
+    # Keep all experts on the GPU without a second host copy or auto-sized prompt buffers.
+    - name: XESTRATA_SERVE_ARGS
+      value: "--stream-experts --prefill 4096 --spec 4 --spec-window min-p --short-read 0"
     - name: XESTRATA_KV_RESIDENT
       value: "32768"
     - name: XESTRATA_DECODE_TIMING
