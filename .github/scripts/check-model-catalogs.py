@@ -16,6 +16,7 @@ Ready, so the check cannot invent a stale reference.
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
@@ -85,6 +86,89 @@ def refs_from_virtualkeys() -> list[tuple[str, str]]:
                 for m in doc["spec"].get("models", []):
                     out.append((f"virtualkey {path.parent.name}/{path.stem}", m))
     return out
+
+
+def routes(groups, fallbacks, name, path=()):
+    if name in path or not groups.get(name):
+        raise ValueError(f"cyclic or missing route: {' -> '.join((*path, name))}")
+    yield from groups[name]
+    for target in fallbacks.get(name, []):
+        yield from routes(groups, fallbacks, target, (*path, name))
+
+
+def limits(name, deployments):
+    infos = [spec['info'] for spec in deployments]
+    # Without an explicit total, treat the input ceiling as the entire window.
+    ceiling = 16384 if name.endswith('-pool') or name == 'nemochonk-nano' else 131072
+    if name == 'free-pool':
+        ceiling = 32768
+    output = min(ceiling, *(info['maxOutputTokens'] for info in infos))
+    context = min(min(info.get('maxTokens', info['maxInputTokens']), info['maxInputTokens'] + output)
+                  for info in infos)
+    if not 0 < output < context:
+        raise ValueError(f'{name}: no room for input with {output} output tokens')
+    budget = {'context': context}
+    # OpenCode subtracts a second reserve from explicit input limits.
+    if context > min(info['maxInputTokens'] for info in infos):
+        budget['input'] = context - output
+    budget['output'] = output
+    return budget
+
+
+def courier_models(resolved):
+    key = next(d for d in docs(LLM / 'courier/litellmkey.yaml', strict=True)
+               if d['kind'] == 'LiteLLMVirtualKey' and d['metadata']['name'] == 'courier')
+    providers = {'litellm': {}, 'litellm-anthropic': {}}
+    for name in key['spec']['models']:
+        deployments = resolved[name]
+        modes = {spec['info']['mode'] for spec in deployments}
+        if modes == {'messages'}:
+            provider = 'litellm-anthropic'
+        elif modes <= {'chat', 'responses'}:
+            provider = 'litellm'
+        else:
+            raise ValueError(f'{name}: incompatible Courier modes {modes}')
+        providers[provider][name] = {'name': name, 'limit': limits(name, deployments)}
+
+    values = next(docs(LLM / 'courier/helmrelease.yaml', strict=True))['spec']['values']
+    for lane, profile in values['laneProfiles'].items():
+        for role, ref in profile['roles'].items():
+            provider, _, name = ref.partition('/')
+            if name not in providers.get(provider, {}):
+                raise ValueError(f'{lane}/{role}: {ref} not in the Courier catalog for this provider')
+    return providers
+
+
+def generated_files(resolved):
+    path = LLM / 'courier/externalsecret.yaml'
+    courier = next(d for d in docs(path, strict=True) if d['metadata']['name'] == 'courier-executor')
+    content = courier['spec']['target']['template']['data']['OPENCODE_CONFIG_CONTENT']
+    config = json.loads(content)
+    providers = courier_models(resolved)
+    if config['provider'].keys() != providers.keys():
+        raise ValueError('Unexpected Courier provider set')
+    for provider, models in providers.items():
+        config['provider'][provider]['models'] = models
+    raw = path.read_text()
+    before = '\n'.join('          ' + line for line in content.splitlines())
+    if raw.count(before) != 1:
+        raise ValueError(f'{path}: expected a single indented OPENCODE_CONFIG_CONTENT block')
+    after = '\n'.join('          ' + line for line in json.dumps(config, indent=2).splitlines())
+    yield path, raw.replace(before, after)
+
+    path = LLM / 'openclaw/configmap.yaml'
+
+    def pool_row(match):
+        name = match['name']
+        budget = limits(name, resolved[name])
+        row, count = re.subn(r'contextWindow: \d+, maxTokens: \d+',
+                             f"contextWindow: {budget['context']}, maxTokens: {budget['output']}", match[0])
+        if count != 1:
+            raise ValueError(f'{name}: expected one OpenClaw pool budget')
+        return row
+
+    yield path, re.sub(r'^\s*\{ id: "(?P<name>[^"\n]+-pool)", .*$',
+                       pool_row, path.read_text(), flags=re.MULTILINE)
 
 
 def client_limits(groups):
@@ -174,16 +258,37 @@ def budget_errors(groups: dict, clients: list):
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--generate', action='store_true', help='Update Courier models and OpenClaw pool budgets')
+    args = parser.parse_args()
     groups = catalog()
     names = served(groups)
     if not names:
         print("no model definitions found -- has the layout moved?", file=sys.stderr)
         return 2
 
+    router = next(docs(LLM / 'litellm/litellmproxy.yaml', strict=True))['spec']['routerSettings']
+    fallbacks = {}
+    for rule in router.get('fallbacks', []):
+        for source, targets in rule.items():
+            fallbacks.setdefault(source, []).extend(targets)
+    resolved = {name: list(routes(groups, fallbacks, name)) for name in groups}
+    stale_files = []
+    for path, rendered in generated_files(resolved):
+        if rendered != path.read_text():
+            if args.generate:
+                path.write_text(rendered)
+            else:
+                stale_files.append(str(path.relative_to(ROOT)))
+    if stale_files:
+        print('Stale model catalogs:', *stale_files, sep='\n', file=sys.stderr)
+        print('Run python3 .github/scripts/check-model-catalogs.py --generate', file=sys.stderr)
+        return 1
+
     refs = refs_from_virtualkeys()
     clients = list(client_limits(groups))
     refs.extend((client, name) for client, name, *_ in clients)
-    errors = list(budget_errors(groups, clients))
+    errors = list(budget_errors(resolved, clients))
     if errors:
         print(*errors, sep="\n", file=sys.stderr)
         return 1

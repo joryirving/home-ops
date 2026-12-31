@@ -76,13 +76,13 @@ Current profile bindings are:
 
 | Profile | Coordinator | Other roles |
 |---|---|---|
-| `local` | `litellm/nemochonk-nano` | Qwen4-35B workers and `free-pool` |
-| `local-fast` | `litellm/qwen4-35b` | Qwen4-35B workers and `free-pool` |
+| `local` | `litellm/nemochonk-nano` | Glimmer workers and `free-pool` |
+| `local-fast` | `litellm/muse-glimmer-1-5` | Glimmer workers and `free-pool` |
 | `minimax` | `litellm/dsv4.1f` | DeepSeek reviewer and MiniMax M3.1 Flash explorer, implementer and oracle |
 | `frontier` | `litellm/reasoning-pool` | `implementation-pool`, MiniMax explorer, GLM reviewer and `dsv4.1f` oracle |
-| `rebase` | `litellm/qwen4-35b` | No delegation |
+| `rebase` | `litellm/muse-glimmer-1-5` | No delegation |
 
-Each local run can use one Qwen4 subagent at a time. A free Courier slot does not reserve inference capacity.
+Each local run can use one Glimmer subagent at a time. A free Courier slot does not reserve inference capacity.
 
 MiniMax runs one delegated worker at a time. Its capacity check reads the MiniMax `general` allowance. The `dsv4.1f` route prefers MiniMax and can also use Neuralwatt. The check does not measure Neuralwatt capacity.
 
@@ -90,7 +90,11 @@ Require one independent review for consequential behavior changes, including aut
 
 Record each relevant check once per change state: command, working directory, revision or identifiable state, result, compact output, and limitations. Reuse valid evidence across workers and review. Rerun only after relevant changes or for a specific coverage concern.
 
-Pool membership can change without a Courier profile change. The current reasoning order is K2.8, GPT-6.1 Terra, GLM-5.3-Flash Z.AI, then Flash-Next. The implementation pool configures Luna at effort `high`; that does not change the direct Luna alias. Read the pool manifests for the complete current routes.
+Courier uses the model list in `courier/litellmkey.yaml`, not a live gateway query. The generator maps `messages` models to `litellm-anthropic` and chat and responses models to `litellm`.
+
+After changes to the key, LiteLLM deployments or proxy fallbacks, run `python3 .github/scripts/check-model-catalogs.py --generate`. Commit the resulting Courier and OpenClaw changes with the routing change. CI checks the generated files and every lane role.
+
+The generator reserves output within the smallest context across all deployments and fallback routes. If a deployment omits its total window, the generator uses its input limit as the total. OpenClaw still discovers individual model limits at startup.
 
 ## How runs end
 
