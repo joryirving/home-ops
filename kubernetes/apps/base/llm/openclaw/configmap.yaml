@@ -110,7 +110,7 @@ data:
             workspace: "/home/node/.openclaw/workspace",
             agentDir: "/home/node/.openclaw/agents/main/agent",
             thinkingDefault: "adaptive",
-            tools: { alsoAllow: ["memory_recall", "memory_list", "memory_remember", "memory_forget", "memory_briefing", "technical__memory_recall", "technical__memory_remember"] },
+            tools: { alsoAllow: ["memory_recall", "memory_list", "memory_remember", "memory_forget", "memory_briefing", "technical__memory_recall", "technical__memory_remember", "kiwix__kiwix_list_books", "kiwix__kiwix_search", "kiwix__kiwix_fetch_article"] },
             identity: {
               name: "Miso",
               avatar: "avatars/miso_avatar.png",
@@ -130,7 +130,7 @@ data:
             name: "Matcha",
             workspace: "/home/node/.openclaw/workspace-matcha",
             agentDir: "/home/node/.openclaw/agents/matcha/agent",
-            tools: { allow: ["decision_evaluate", "message", "tts", "read", "web_fetch", "web_search", "view_image", "skill_workshop", "skill_library", "memory_recall", "memory_list", "memory_remember"] },
+            tools: { allow: ["decision_evaluate", "message", "tts", "read", "web_fetch", "web_search", "view_image", "skill_workshop", "skill_library", "memory_recall", "memory_list", "memory_remember", "kiwix__kiwix_list_books", "kiwix__kiwix_search", "kiwix__kiwix_fetch_article"] },
             tts: { providers: { "tts-local-cli": { env: { VOICE_PROMPT: "${MATCHA_VOICE}" } } } },
             thinkingDefault: "medium",
             model: {
@@ -149,7 +149,7 @@ data:
             name: "Saffron",
             workspace: "/home/node/.openclaw/workspace-saffron",
             agentDir: "/home/node/.openclaw/agents/saffron/agent",
-            tools: { allow: ["decision_evaluate", "exec", "read", "ls", "automations", "write", "message", "tts", "web_fetch", "web_search", "browser", "sessions_spawn", "skill_workshop", "skill_library", "memory_recall", "memory_list", "memory_remember", "technical__memory_recall", "technical__memory_remember", "toolhive__find_tool", "toolhive__call_tool"] },
+            tools: { allow: ["decision_evaluate", "exec", "read", "ls", "automations", "write", "message", "tts", "web_fetch", "web_search", "browser", "sessions_spawn", "skill_workshop", "skill_library", "memory_recall", "memory_list", "memory_remember", "technical__memory_recall", "technical__memory_remember", "toolhive__find_tool", "toolhive__call_tool", "kiwix__kiwix_list_books", "kiwix__kiwix_search", "kiwix__kiwix_fetch_article"] },
             tts: { providers: { "tts-local-cli": { env: { VOICE_PROMPT: "${SAFFRON_VOICE}" } } } },
             thinkingDefault: "high",
             model: {
@@ -169,7 +169,7 @@ data:
             name: "Sage",
             workspace: "/home/node/.openclaw/workspace-sage",
             agentDir: "/home/node/.openclaw/agents/sage/agent",
-            tools: { allow: ["decision_evaluate", "message", "tts", "web_fetch", "web_search", "view_image", "chart_generate", "youtube_tldw", "reddit_thread", "facebook_listing", "sage_runtime_status", "sage_office_temperature", "sage_reference_remember", "sage_selfie", "skill_workshop", "skill_library", "memory_recall", "memory_list"] },
+            tools: { allow: ["decision_evaluate", "message", "tts", "web_fetch", "web_search", "view_image", "chart_generate", "youtube_tldw", "reddit_thread", "facebook_listing", "sage_runtime_status", "sage_office_temperature", "sage_reference_remember", "sage_selfie", "skill_workshop", "skill_library", "memory_recall", "memory_list", "kiwix__kiwix_list_books", "kiwix__kiwix_search", "kiwix__kiwix_fetch_article"] },
             tts: { providers: { "tts-local-cli": { env: { VOICE_PROMPT: "${SAGE_VOICE}" } } } },
             thinkingDefault: "off",
             model: {
@@ -573,6 +573,12 @@ data:
           sandboxPort: 18790,
         },
         servers: {
+          kiwix: {
+            url: "https://nas.jory.dev/kiwix/mcp",
+            transport: "streamable-http",
+            headers: { Authorization: "Basic $${KIWIX_MCP_AUTH}" },
+            toolFilter: { include: ["kiwix_list_books", "kiwix_search", "kiwix_fetch_article"] },
+          },
           technical: {
             url: "http://memini.llm:8080/mcp",
             transport: "streamable-http",
