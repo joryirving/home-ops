@@ -76,13 +76,15 @@ Current profile bindings are:
 
 | Profile | Coordinator | Other roles |
 |---|---|---|
-| `local` | `litellm/nemochonk-nano` | Glimmer workers and `free-pool` |
-| `local-fast` | `litellm/muse-glimmer-1-5` | Glimmer workers and `free-pool` |
+| `local` | `litellm/nemochonk-nano` | Glimmer workers and reviewer, `free-pool` |
+| `local-fast` | `litellm/muse-glimmer-1-5` | Glimmer workers, NemoChonk reviewer, `free-pool` |
 | `minimax` | `litellm/dsv4.1f` | DeepSeek reviewer and MiniMax M3.1 Flash explorer, implementer and oracle |
 | `frontier` | `litellm/reasoning-pool` | `implementation-pool`, MiniMax explorer, GLM reviewer and `dsv4.1f` oracle |
 | `rebase` | `litellm/muse-glimmer-1-5` | No delegation |
 
-Each local run can use one Glimmer subagent at a time. A free Courier slot does not reserve inference capacity.
+Each local run can use one local subagent at a time, including the reviewer. A free Courier slot does not reserve inference capacity.
+Both lanes request high reasoning for local roles only. The OpenCode executor uses the existing Context7 credential for public documentation queries.
+Record the test command's own exit status before you shorten its output. A successful log filter does not prove that tests passed.
 
 MiniMax runs one delegated worker at a time. Its capacity check reads the MiniMax `general` allowance. The `dsv4.1f` route prefers MiniMax and can also use Neuralwatt. The check does not measure Neuralwatt capacity.
 
