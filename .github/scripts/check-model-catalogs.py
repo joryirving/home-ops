@@ -202,7 +202,7 @@ def client_limits(groups):
 
     dispatch = next(docs(LLM / "dispatch/helmrelease.yaml", strict=True))
     env = dispatch["spec"]["values"]["controllers"]["main"]["containers"]["main"]["env"]
-    cap = env["DISPATCH_GROOMER_MODEL_CONTEXT_TOKENS"]
+    cap = int(env["DISPATCH_GROOMER_MODEL_CONTEXT_TOKENS"])
     yield "Dispatch", env["DISPATCH_GROOMER_MODEL"], cap, 0, cap, ""
 
 
