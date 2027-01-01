@@ -185,30 +185,34 @@ data:
         ownership: "explicit",
       },
       tts: {
-        provider: "openai",
-        timeoutMs: 120000, // schema max; see comment above
-        providers: {
-          openai: {
-            baseUrl: "http://miso-tts.llm.svc.cluster.local:8000/v1",
-            apiKey: "not-required",
-            model: "miso-tts",
-            instructions: "${MISO_VOICE}",
-            // VoiceDesign rejects the default named voice.
-            extraBody: { language: "English", voice: null },
-            responseFormat: "wav",
-          },
-          elevenlabs: {
-            apiKey: "$${ELEVENLABS_API_KEY}",
-            speakerVoiceId: "cgSgspJ2msm6clMCkdW9",
-            modelId: "eleven_multilingual_v2",
-          },
-          minimax: {
-            baseUrl: "https://api.minimax.io",
-            apiKey: "$${MINIMAX_TTS_API_KEY}",
-            model: "speech-2.8-hd",
-            speakerVoiceId: "English_radiant_girl",
+        modelOverrides: { enabled: false },
+        persona: "miso",
+        personas: {
+          miso: {
+            // Skip unbound providers rather than sending speech to a cloud fallback.
+            fallbackPolicy: "fail",
+            provider: "tts-local-cli",
+            providers: { "tts-local-cli": {} },
           },
         },
+        provider: "tts-local-cli",
+        providers: {
+          "tts-local-cli": {
+            // VoiceDesign requires instructions without a voice key. Read speech from stdin.
+            args: [
+              "--disable", "--silent", "--show-error", "--fail", "--noproxy", "*",
+              "--max-time", "115",
+              "--variable", "input@-",
+              "--variable", "%MISO_VOICE",
+              "--expand-json", '{"model":"miso-tts","language":"English","response_format":"wav","instructions":"{{MISO_VOICE:json}}","input":"{{input:json}}"}',
+              "http://miso-tts.llm.svc.cluster.local:8000/v1/audio/speech",
+            ],
+            command: "/usr/bin/curl",
+            env: { MISO_VOICE: "${MISO_VOICE}" },
+            outputFormat: "wav",
+          },
+        },
+        timeoutMs: 120000,
       },
       talk: {
         realtime: {
@@ -375,7 +379,7 @@ data:
       },
       plugins: {
         load: { paths: ["/home/node/.openclaw/plugin-stage/active/discord", "/home/node/.openclaw/plugin-stage/active/comfy", "/home/node/.openclaw/plugin-stage/active/searxng", "/home/node/.openclaw/plugin-stage/active/memini", "/home/node/.openclaw/plugin-stage/active/typesafe"] },
-        allow: ["typesafe", "discord", "lossless-claw", "memini", "searxng", "comfy", "memory-wiki", "chart-renderer", "youtube-tldw", "reddit-thread", "facebook-listing", "sage-environment", "sage-reference-memory", "sage-render", "minimax", "litellm", "browser", "admin-http-rpc", "openai", "device-pair", "image-ui-autostart", "skill-workshop"],
+        allow: ["typesafe", "discord", "lossless-claw", "memini", "searxng", "comfy", "memory-wiki", "chart-renderer", "youtube-tldw", "reddit-thread", "facebook-listing", "sage-environment", "sage-reference-memory", "sage-render", "minimax", "litellm", "browser", "admin-http-rpc", "openai", "device-pair", "image-ui-autostart", "skill-workshop", "tts-local-cli"],
         entries: {
           typesafe: {
             enabled: true,
