@@ -9,9 +9,11 @@ spec:
     kind: OCIRepository
     spec:
       ref:
-        tag: 0.1.31
+        tag: 0.1.32
       url: oci://ghcr.io/misospace/charts/courier
-  dependsOn: []
+  dependsOn:
+    - name: courier
+      namespace: llm
   interval: 1h
   values:
     controllers:
@@ -24,36 +26,19 @@ spec:
               - --leader-elect
               - --git-remote-template=https://github.com/%s.git
               - --git-credential-secret=
-              - --github-credential-secret=courier-native-observer
+              - --observer-credential-secret=courier-native-github
     crds:
       enabled: false
     dispatch:
       enabled: false
-      agentName: courier-native-minimax
+      agentName: courier-native-local-fast
       baseURL: http://dispatch.llm.svc.cluster.local:3000
-      laneProfile: minimax
+      laneProfile: local-fast
       queueLane: local
     laneProfiles:
-      minimax:
+      local-fast:
         concurrency: 1
-        framing: >-
-          Production native canary. Work only on the assigned task; use bounded
-          investigations and compact check receipts. Never merge. Report only
-          observed validation and publication results, and leave external checks
-          explicitly pending. Do not poll for CI or human review before exiting.
-        # Production-blocking consumption finding: native canary runs
-        # amplified paid-model usage (unbounded transcript resend — no
-        # declared context policy means no compaction — plus per-role probe
-        # duplication and 429 burst retries). Until that is fixed and
-        # re-accepted, the canary runs exclusively on the LOCAL Flash-Next:
-        # nemochonk-nano runs on Skirk (Strix Halo).
-        # both in-cluster local. No MiniMax/Hyper/Z.ai model, pool, or endpoint is reachable
-        # from this profile. Transport matches the route's OpenAI-compatible
-        # surface. The context policy bounds the transcript so compaction
-        # actually fires; 122880 is the route's own authoritative
-        # max_input_tokens (prefer the lower safe value).
-        transport: openai
-        context:
+        context: &canaryContext
           compactAtPercent: 60
           outputReservation: 8192
           roles:
@@ -61,15 +46,35 @@ spec:
               maxInputTokens: 122880
             reviewer:
               maxInputTokens: 122880
+        framing: >-
+          Native canary. Work only on the assigned task; use bounded
+          investigations and compact check receipts. Never merge. Report only
+          observed validation and publication results, and leave external checks
+          explicitly pending. Do not poll for CI or human review before exiting.
+        reasoning:
+          effort: high
+        roles:
+          coordinator: qwen4-35b
+          reviewer: qwen4-35b
+        suspended: false
+        transport: openai
+      # Courier does not prune profiles removed from Helm values.
+      minimax:
+        concurrency: 1
+        context: *canaryContext
         roles:
           coordinator: nemochonk-nano
           reviewer: nemochonk-nano
+        suspended: true
+        transport: openai
     ownership:
       namespaces:
         - courier-native
     secure:
       enabled: true
       brokerTokenReviewClusterRole: courier-native-broker-tokenreview
+      dependencyCache:
+        enabled: true
       harnessImage:
         # The tag tracks the chart's AppVersion — dropping the pin makes the
         # harness image follow every chart bump (#717).
