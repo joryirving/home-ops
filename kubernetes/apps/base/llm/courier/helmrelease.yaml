@@ -24,19 +24,12 @@ spec:
             args:
               - --leader-elect
               - --dispatch-rebase-lane=normal
-              # Model-assisted rebase conflict resolution (courier #732): the
-              # deterministic engine may ask the lane model once per episode
-              # to resolve files its closed rules reject. URL is the
-              # in-cluster LiteLLM root; the key rides the existing
-              # courier-executor Secret, injected into rebase pods only
-              # (courier #750).
               - --rebase-model-assist=true
               - --rebase-model-gateway-url=http://litellm.llm:4000/v1
               - --rebase-model-gateway-key-secret=courier-executor
               - --rebase-model-gateway-key-name=LITELLM_API_KEY
               - --git-remote-template=https://github.com/%s.git
               - --git-credential-secret=courier-github
-              # Handoff parsing and approval authority use separate flags.
               - --pr-reviewer-identity=its-saffron[bot]
               - --trusted-reviewer=misospace/alert-triage=its-saffron[bot]
               - --trusted-reviewer=misospace/courier=its-saffron[bot]
@@ -86,10 +79,6 @@ spec:
           blockAtPercent: 50
           resumeAtPercent: 60
           pollIntervalSeconds: 300
-        # Gufo runs four sessions; QEngine runs six seats. Require complete, fresh
-        # engine metrics and subtract queued requests.
-        # The local lane uses NemoChonk for coordination and Glimmer for workers.
-        # Require two free seats on each engine before admitting work.
         - capacityID: local
           provider: prometheus
           baseURL: http://prometheus-operated.observability.svc.cluster.local:9090
@@ -108,6 +97,14 @@ spec:
             and on() (min(qengine_queued_requests{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"}) >= 0)
             and on() (max(qengine_active_sequences{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"}) <= 6)
             and on() (time() - min(timestamp(qengine_active_sequences{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"})) < 90)
+            and on() (time() - min(timestamp(qengine_queued_requests{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"})) < 90)
+          engineCeilingPercent: 80
+          slotCapacityURL: http://muse-glimmer-1-5.llm.svc.cluster.local:8080/props
+          slotActiveQuery: >-
+            sum(qengine_active_sequences{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"})
+            and on() (time() - min(timestamp(qengine_active_sequences{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"})) < 90)
+          slotQueuedQuery: >-
+            sum(qengine_queued_requests{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"})
             and on() (time() - min(timestamp(qengine_queued_requests{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"})) < 90)
           blockAtPercent: 50
           resumeAtPercent: 100
@@ -135,6 +132,14 @@ spec:
             and on() (min(qengine_queued_requests{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"}) >= 0)
             and on() (max(qengine_active_sequences{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"}) <= 6)
             and on() (time() - min(timestamp(qengine_active_sequences{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"})) < 90)
+            and on() (time() - min(timestamp(qengine_queued_requests{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"})) < 90)
+          engineCeilingPercent: 80
+          slotCapacityURL: http://muse-glimmer-1-5.llm.svc.cluster.local:8080/props
+          slotActiveQuery: >-
+            sum(qengine_active_sequences{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"})
+            and on() (time() - min(timestamp(qengine_active_sequences{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"})) < 90)
+          slotQueuedQuery: >-
+            sum(qengine_queued_requests{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"})
             and on() (time() - min(timestamp(qengine_queued_requests{namespace="llm",service=~"muse-glimmer-1-5(-[a-z0-9]+)?"})) < 90)
           blockAtPercent: 25
           resumeAtPercent: 50
